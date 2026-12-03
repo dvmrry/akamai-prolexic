@@ -220,3 +220,16 @@ func TestValidateCountLimits(t *testing.T) {
 		}
 	}
 }
+
+// Every string in the desired file is one line. A ticket holding a newline
+// and then a CI logging command passed validate, and anything printing the
+// plan into a CI log would have run it.
+func TestValidateRefusesLineBreaksAndTabs(t *testing.T) {
+	for _, s := range []string{"SEC-1\n::error::forged", "SEC-1\r", "SEC\t1"} {
+		f := testFile(Alias{Name: "block-v4", ID: 1, Type: "SOURCE", Role: RoleDeny, Entries: []Entry{{CIDR: "192.0.2.0/24", Ticket: s, Reason: "r"}}})
+		fs := testChecker().Validate(f, nil)
+		if i := slices.IndexFunc(fs, func(x Finding) bool { return x.Severity == Error && strings.HasPrefix(x.Message, "ticket ") }); i < 0 {
+			t.Errorf("%q: findings = %v", s, codes(fs))
+		}
+	}
+}

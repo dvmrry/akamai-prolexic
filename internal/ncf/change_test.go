@@ -155,3 +155,19 @@ func TestAddRefusesAnEntryPastTheCountLimit(t *testing.T) {
 		t.Errorf("err = %v, blocked = %v, findings = %v", err, ch != nil && ch.Blocked(), changeCodes(ch.Findings))
 	}
 }
+
+// remove's ticket goes in its result, not the file, so add and remove refuse
+// a ticket or reason that isn't one line of visible text themselves.
+func TestAddAndRemoveRefuseAMultiLineTicket(t *testing.T) {
+	f := desired("192.0.2.0/25")
+	forged := "SEC-1\n::error::forged"
+	if _, err := checker().AddEntries(f, canonical(t, f), ncf.AddRequest{Alias: "block-v4", Entries: []string{"198.51.100.9"}, Ticket: forged, Reason: "r"}); apperr.KindOf(err) != apperr.Usage {
+		t.Errorf("add ticket: err = %v", err)
+	}
+	if _, err := checker().AddEntries(f, canonical(t, f), ncf.AddRequest{Alias: "block-v4", Entries: []string{"198.51.100.9"}, Ticket: "SEC-1", Reason: "a\nb"}); apperr.KindOf(err) != apperr.Usage {
+		t.Errorf("add reason: err = %v", err)
+	}
+	if _, err := checker().RemoveEntries(f, canonical(t, f), ncf.RemoveRequest{Alias: "block-v4", Entries: []string{"192.0.2.0/25"}, Ticket: forged}); apperr.KindOf(err) != apperr.Usage {
+		t.Errorf("remove ticket: err = %v", err)
+	}
+}

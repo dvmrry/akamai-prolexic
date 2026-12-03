@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"github.com/dvmrry/akamai-prolexic/internal/textsafe"
 )
 
 // AddRequest adds entries, with their metadata, to one alias.
@@ -152,6 +153,11 @@ func required(entries []string, fields ...string) error {
 	for i := 0; i < len(fields); i += 2 {
 		if strings.TrimSpace(fields[i+1]) == "" {
 			return apperr.New(apperr.Usage, "a %s is required", fields[i])
+		}
+		// The ticket of a removal goes in its result, never the file, so
+		// validate can't see it: a line break could forge output after it.
+		if strings.ContainsFunc(fields[i+1], func(r rune) bool { return r == '\n' || r == '\t' || textsafe.Invisible(r) }) {
+			return apperr.New(apperr.Usage, "the %s must be one line of visible text", fields[i])
 		}
 	}
 	return nil

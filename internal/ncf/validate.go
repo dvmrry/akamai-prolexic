@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/dvmrry/akamai-prolexic/internal/textsafe"
@@ -139,6 +140,11 @@ func invisibleFindings(f *File, add func(sev Severity, code, alias, entry, forma
 	check := func(alias, entry, field, s string) {
 		if r, at, ok := textsafe.Find(s); ok {
 			add(Error, "invisible_character", alias, entry, "%s holds an invisible character, U+%04X at byte %d: retype it rather than paste it", field, r, at)
+		} else if at := strings.IndexAny(s, "\n\t"); at >= 0 {
+			// textsafe lets these through for files of lines; every field here
+			// is one line, and a line break in one can forge output after it
+			// (a CI logging command in a ticket).
+			add(Error, "control_character", alias, entry, "%s holds a line break or tab, U+%04X at byte %d: every field is one line", field, s[at], at)
 		}
 	}
 	check("", "", "$schema", f.JSONSchema)
