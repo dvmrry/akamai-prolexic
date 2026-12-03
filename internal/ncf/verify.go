@@ -63,8 +63,36 @@ func Verify(ctx context.Context, store Store, p *Plan) (*VerifyResult, error) {
 			return nil, apperr.New(apperr.Validation, "alias %s has no desiredHash: not a plan this version of prolexic made", ap.Name)
 		}
 		row, ok := byID[ap.ID]
-		if !ok {
+		var problem string // a create that can't be matched to one alias
+		if ap.Create {
+			// The plan had no id for it: apply created it, by this name. One
+			// alias must have the name, and the type and IP version the plan
+			// pinned.
+			var named []LiveAlias
+			for _, l := range all {
+				if l.Name == ap.Name {
+					named = append(named, l)
+				}
+			}
+			switch {
+			case len(named) == 0:
+				problem = "not created: no live alias has this name, so the apply hasn't run, or failed before creating it"
+			case len(named) > 1:
+				problem = fmt.Sprintf("%d live aliases have this name, so which one the apply created can't be told", len(named))
+			case named[0].Type != ap.Type || named[0].IPVersion != ap.IPVersion:
+				problem = fmt.Sprintf("the live alias by this name is %s %s, not the planned %s %s", named[0].Type, named[0].IPVersion, ap.Type, ap.IPVersion)
+			default:
+				row = named[0]
+			}
+		} else if !ok {
 			return nil, apperr.New(apperr.NotFound, "alias %s (%d) is no longer listed", ap.Name, ap.ID)
+		}
+		if problem != "" {
+			v := AliasVerify{Name: ap.Name, Missing: cidrs(ap.Add), StillLive: []string{}, Want: ap.Unchanged + len(ap.Add), Problems: []string{problem}}
+			slices.Sort(v.Missing)
+			res.Verified = false
+			res.Aliases = append(res.Aliases, v)
+			continue
 		}
 		live, err := withEntries(ctx, store, row)
 		if err != nil {
@@ -92,7 +120,7 @@ func Verify(ctx context.Context, store Store, p *Plan) (*VerifyResult, error) {
 }
 
 func verifyAlias(ap AliasPlan, live LiveAlias) AliasVerify {
-	v := AliasVerify{Name: ap.Name, ID: ap.ID, ActiveVersion: live.ActiveVersion, ProdVersion: live.ProdVersion,
+	v := AliasVerify{Name: ap.Name, ID: live.ID, ActiveVersion: live.ActiveVersion, ProdVersion: live.ProdVersion,
 		Missing: []string{}, StillLive: []string{}, Live: len(live.Entries), Want: ap.Unchanged + len(ap.Add), Problems: []string{}}
 	key := func(s string) string {
 		if e, err := ParseLive(s); err == nil {

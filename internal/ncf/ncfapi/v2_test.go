@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -153,9 +154,16 @@ func TestV2CreateVersionIsInactiveAndDerivedFromTheToken(t *testing.T) {
 	}
 }
 
+// Live NCF refuses a BIG version upload without sourceVersion (400
+// BAD_REQUEST, "Required request parameter 'sourceVersion' ... is not
+// present"), though the spec's form has no such field. It reads the form and
+// the query alike, and joins a value sent in both (400 INVALID_FIELD,
+// "sourceVersion=V1,V1"), so the upload sends it once, as a form field.
+// The fake answers both refusals as live did (2026-12-03).
 func TestV2CreateBigVersionUploadsAFile(t *testing.T) {
 	s, f := newV2(t)
 	fields := map[string]string{}
+	var query []string
 	f.routes["POST /big-aliases/104/versions"] = func(w http.ResponseWriter, r *http.Request, body []byte) {
 		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil {
@@ -170,6 +178,21 @@ func TestV2CreateBigVersionUploadsAFile(t *testing.T) {
 			b, _ := io.ReadAll(p)
 			fields[p.FormName()] = string(b)
 		}
+		query = r.URL.Query()["sourceVersion"]
+		got := slices.Clone(query)
+		if v, ok := fields["sourceVersion"]; ok {
+			got = append(got, v)
+		}
+		switch {
+		case len(got) == 0:
+			w.WriteHeader(400)
+			w.Write([]byte(`{"errorCode":"BAD_REQUEST","message":"Required request parameter 'sourceVersion' for method parameter type String is not present"}`))
+			return
+		case len(got) > 1:
+			w.WriteHeader(400)
+			w.Write([]byte(`{"errorCode":"INVALID_FIELD","message":"Invalid field value sourceVersion=` + strings.Join(got, ",") + ` provided."}`))
+			return
+		}
 		w.WriteHeader(201)
 		w.Write([]byte(`{"aliasId":104,"version":"V2","isActive":true}`))
 	}
@@ -178,8 +201,9 @@ func TestV2CreateBigVersionUploadsAFile(t *testing.T) {
 	if err != nil || v.Version != "V2" || !v.Active {
 		t.Fatalf("v = %+v, err = %v", v, err)
 	}
-	if fields["aliasName"] != "block-big" || fields["ipVersion"] != "V4" || fields["file"] != "198.51.100.0/32\n198.51.100.1/32\n" {
-		t.Errorf("fields = %q", fields)
+	if fields["aliasName"] != "block-big" || fields["ipVersion"] != "V4" || fields["file"] != "198.51.100.0/32\n198.51.100.1/32\n" ||
+		fields["sourceVersion"] != "V1" || len(query) != 0 {
+		t.Errorf("fields = %q, query sourceVersion = %q", fields, query)
 	}
 }
 
@@ -231,9 +255,11 @@ func TestV2ListVersionsNeverStopsEarly(t *testing.T) {
 
 func TestV2CreateNeedsASourceVersion(t *testing.T) {
 	s, _ := newV2(t)
-	_, err := s.CreateVersion(context.Background(), ncf.LiveAlias{ID: 101, Name: "block-v4", Type: "SOURCE"}, []string{"192.0.2.0/25"}, "")
-	if err == nil || !strings.Contains(err.Error(), "no source version") {
-		t.Errorf("err = %v", err)
+	for _, typ := range []string{"SOURCE", "BIG"} { // live requires it of both
+		_, err := s.CreateVersion(context.Background(), ncf.LiveAlias{ID: 101, Name: "block-v4", Type: typ, IPVersion: "V4"}, []string{"192.0.2.0/25"}, "")
+		if err == nil || !strings.Contains(err.Error(), "no source version") {
+			t.Errorf("%s: err = %v", typ, err)
+		}
 	}
 }
 
@@ -322,5 +348,83 @@ func TestV2CreateOtherConflictIsNotADuplicate(t *testing.T) {
 	_, err := s.CreateVersion(context.Background(), ncf.LiveAlias{ID: 101, Name: "block-v4", Type: "SOURCE", IPVersion: "V4", ActiveVersion: "V3"}, []string{"192.0.2.0/25"}, "c")
 	if err == nil || errors.Is(err, ncf.ErrDuplicateVersion) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// POST /aliases takes the name, type, IP version and entries; the response is
+// the first version, naming the new alias.
+func TestV2CreateAlias(t *testing.T) {
+	s, f := newV2(t)
+	var got map[string]any
+	f.routes["POST /aliases"] = func(w http.ResponseWriter, _ *http.Request, body []byte) {
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Errorf("request body: %v", err)
+		}
+		w.WriteHeader(201)
+		w.Write([]byte(`{"aliasId":433,"aliasName":"block-new","aliasType":"SOURCE","ipVersion":"V4","isActive":true,"version":"V1","entries":["198.51.100.32/27"]}`))
+	}
+	l, err := s.CreateAlias(context.Background(), ncf.NewAlias{Name: "block-new", Type: "SOURCE", IPVersion: "V4", Entries: []string{"198.51.100.32/27"}})
+	if err != nil || l.ID != 433 || l.ActiveVersion != "V1" || l.Name != "block-new" || !l.Editable {
+		t.Fatalf("l = %+v, err = %v", l, err)
+	}
+	if got["aliasName"] != "block-new" || got["aliasListType"] != "SOURCE" || got["ipVersion"] != "V4" || fmt.Sprint(got["entries"]) != "[198.51.100.32/27]" || len(got) != 4 {
+		t.Errorf("request = %v", got)
+	}
+}
+
+func TestV2CreateBigAliasUploadsAFile(t *testing.T) {
+	s, f := newV2(t)
+	fields := map[string]string{}
+	f.routes["POST /big-aliases"] = func(w http.ResponseWriter, r *http.Request, body []byte) {
+		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		mr := multipart.NewReader(strings.NewReader(string(body)), params["boundary"])
+		for {
+			p, err := mr.NextPart()
+			if err != nil {
+				break
+			}
+			b, _ := io.ReadAll(p)
+			fields[p.FormName()] = string(b)
+		}
+		w.WriteHeader(201)
+		w.Write([]byte(`{"aliasId":434,"version":"V1","isActive":true}`))
+	}
+	l, err := s.CreateAlias(context.Background(), ncf.NewAlias{Name: "big-new", Type: "BIG", IPVersion: "V4", Entries: []string{"198.51.100.0/32", "198.51.100.1/32"}})
+	if err != nil || l.ID != 434 || l.ActiveVersion != "V1" {
+		t.Fatalf("l = %+v, err = %v", l, err)
+	}
+	_, source := fields["sourceVersion"] // a new alias has no version to derive from
+	if fields["aliasName"] != "big-new" || fields["ipVersion"] != "V4" || fields["file"] != "198.51.100.0/32\n198.51.100.1/32\n" || source {
+		t.Errorf("fields = %q", fields)
+	}
+}
+
+// A response naming no alias is as ambiguous as a lost one: the caller looks
+// the name up rather than create again.
+func TestV2CreateAliasWithoutAnIDIsAmbiguous(t *testing.T) {
+	s, f := newV2(t)
+	f.routes["POST /aliases"] = func(w http.ResponseWriter, _ *http.Request, _ []byte) {
+		w.WriteHeader(201)
+		w.Write([]byte(`{}`))
+	}
+	_, err := s.CreateAlias(context.Background(), ncf.NewAlias{Name: "block-new", Type: "SOURCE", IPVersion: "V4", Entries: []string{"198.51.100.32/27"}})
+	if d := apperr.UpstreamOf(err); d == nil || !d.Ambiguous {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// A taken name (409 ALREADY_EXISTS) is another writer's: a conflict.
+func TestV2CreateAliasNameTakenIsAConflict(t *testing.T) {
+	s, f := newV2(t)
+	f.routes["POST /aliases"] = func(w http.ResponseWriter, _ *http.Request, _ []byte) {
+		w.WriteHeader(409)
+		w.Write([]byte(`{"errorCode":"ALREADY_EXISTS","message":"block-new with A-EXAMPLE already exists."}`))
+	}
+	_, err := s.CreateAlias(context.Background(), ncf.NewAlias{Name: "block-new", Type: "SOURCE", IPVersion: "V4", Entries: []string{"198.51.100.32/27"}})
+	if apperr.KindOf(err) != apperr.Conflict {
+		t.Errorf("err = %v (%s)", err, apperr.KindOf(err))
 	}
 }

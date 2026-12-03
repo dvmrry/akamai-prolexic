@@ -101,6 +101,12 @@ var countLimits = map[string][2]int{
 	"BIG":    {51, 19999},
 }
 
+// geoASNTypes are the alias types that accept GEO:: and ASN:: entries.
+// Source-side types only, per techdocs: SOURCE and BIG; DIPA holds
+// destination IPs. Like the count limits, it depends only on the type the
+// file states, so it is checked offline.
+var geoASNTypes = []string{"SOURCE", "BIG"}
+
 // Validate runs the offline checks: no credentials, no network. raw, when
 // non-nil, is the file as read; it must be byte-identical to the canonical
 // form.
@@ -137,12 +143,21 @@ func (c *Checker) Validate(f *File, raw []byte) []Finding {
 			add(Error, "duplicate_alias", a.Name, "", "alias %q appears more than once", a.Name)
 		}
 		names[a.Name] = true
-		if a.ID <= 0 {
-			add(Error, "alias_id", a.Name, "", "alias id must be positive")
-		} else if ids[a.ID] {
+		switch {
+		case a.ID < 0:
+			add(Error, "alias_id", a.Name, "", "alias id must be positive, or absent for an alias to create")
+		case a.ID > 0 && ids[a.ID]:
 			add(Error, "duplicate_alias", a.Name, "", "alias id %d appears more than once", a.ID)
+		case a.ID == 0 && a.IPVersion == "":
+			// The create needs it, and GEO:: or ASN:: entries don't imply one.
+			add(Error, "alias_ip_version", a.Name, "", "an alias to create (no id) needs ipVersion, V4 or V6")
 		}
-		ids[a.ID] = true
+		if a.ID > 0 {
+			ids[a.ID] = true
+		}
+		if a.IPVersion != "" && a.IPVersion != "V4" && a.IPVersion != "V6" {
+			add(Error, "alias_ip_version", a.Name, "", "ipVersion must be V4 or V6, not %q", a.IPVersion)
+		}
 		if !slices.Contains(aliasTypes, a.Type) {
 			add(Error, "alias_type", a.Name, "", "type must be SOURCE, BIG or DIPA, not %q", a.Type)
 		} else if lim := countLimits[a.Type]; len(a.Entries) < lim[0] || len(a.Entries) > lim[1] {
@@ -196,6 +211,7 @@ func invisibleFindings(f *File, add func(sev Severity, code, alias, entry, forma
 		check(a.Name, "", "alias name", a.Name)
 		check(a.Name, "", "alias type", a.Type)
 		check(a.Name, "", "alias role", string(a.Role))
+		check(a.Name, "", "alias ipVersion", a.IPVersion)
 		for _, e := range a.Entries {
 			for _, fld := range []struct{ name, val string }{
 				{"cidr", e.CIDR}, {"ticket", e.Ticket}, {"reason", e.Reason}, {"added", e.Added}, {"expires", e.Expires},
@@ -237,6 +253,9 @@ func (c *Checker) validateEntries(a Alias, own []netip.Prefix) []Finding {
 			if d, err := ParseDate(e.Expires); err == nil && d.Before(c.Today) {
 				add(Warning, "expired", key, "expired on %s", e.Expires)
 			}
+		}
+		if v.Kind() != KindPrefix && !slices.Contains(geoASNTypes, a.Type) {
+			add(Error, "entry_type", key, "%s alias %s can't hold GEO:: or ASN:: entries", a.Type, a.Name)
 		}
 		if v.Kind() == KindASN {
 			if i := slices.IndexFunc(c.ReservedASNs, func(r ASNRange) bool { return r.First <= v.ASN() && v.ASN() <= r.Last }); i >= 0 {

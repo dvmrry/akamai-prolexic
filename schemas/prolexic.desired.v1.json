@@ -53,7 +53,16 @@
             "type": "array"
           },
           "id": {
+            "description": "The live alias's id. Absent for an alias apply is to create; once created, add its id.",
             "type": "integer"
+          },
+          "ipVersion": {
+            "description": "V4 or V6. Required for an alias to create (no id); optional otherwise, and then it must match the live alias.",
+            "enum": [
+              "V4",
+              "V6"
+            ],
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -77,7 +86,6 @@
         },
         "required": [
           "entries",
-          "id",
           "name",
           "role",
           "type"

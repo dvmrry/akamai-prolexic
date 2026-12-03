@@ -805,3 +805,34 @@ func TestApplyBindsTheReviewedPlan(t *testing.T) {
 		t.Errorf("reviewed file: res = %+v, err = %v", res, err)
 	}
 }
+
+// otherBigWriter stands in for another writer's BIG upload, derived from the
+// same active version, landing while this apply's upload is lost: the one
+// new version isn't this apply's.
+type otherBigWriter struct{ *ncftest.Store }
+
+func (o *otherBigWriter) CreateVersion(ctx context.Context, l ncf.LiveAlias, entries []string, comment string) (ncf.AliasVersion, error) {
+	if l.Type != "BIG" {
+		return o.Store.CreateVersion(ctx, l, entries, comment)
+	}
+	theirs := append(slices.Clone(entries), "198.51.100.250")
+	if _, err := o.Store.CreateVersion(ctx, l, theirs, ""); err != nil {
+		return ncf.AliasVersion{}, err
+	}
+	return ncf.AliasVersion{}, ambiguous
+}
+
+// An ambiguous BIG upload whose one new version holds other entries isn't
+// this apply's: a conflict, and the other writer's version stays active. A
+// rollback would revert their blocklist change (review of PR 10, #3).
+func TestApplyAmbiguousBIGUploadDoesNotUndoAnotherWriter(t *testing.T) {
+	s, f, _, _ := twoAliasWorld("BIG")
+	p := plan(t, s, f, defaults)
+	_, _, err := checker().Apply(context.Background(), s, &otherBigWriter{s}, f, nil, ncf.ApplyOptions{PlanOptions: defaults, Reviewed: p})
+	if apperr.KindOf(err) != apperr.Conflict {
+		t.Fatalf("err = %v (%s)", err, apperr.KindOf(err))
+	}
+	if l := s.Live(103); l.ActiveVersion != "V2" {
+		t.Errorf("the other writer's V2 was rolled back: active %s", l.ActiveVersion)
+	}
+}

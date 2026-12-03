@@ -174,16 +174,20 @@ func (s *V2) CreateVersion(ctx context.Context, alias ncf.LiveAlias, entries []s
 	if entries == nil {
 		entries = []string{} // "entries": null is not "empty the alias"
 	}
+	if alias.ActiveVersion == "" {
+		return ncf.AliasVersion{}, apperr.New(apperr.Bug, "create a version of %s: no source version (the planned active version is unknown)", alias.Name)
+	}
 	if alias.Type == "BIG" {
-		body, contentType, err := bigUpload(alias, entries)
+		body, contentType, err := bigUpload(alias, alias.ActiveVersion, entries)
 		if err != nil {
 			return ncf.AliasVersion{}, err
 		}
+		// Live requires sourceVersion (400 "Required request parameter
+		// 'sourceVersion' ... is not present"), though the spec's form has no
+		// such field. It goes in the form, once: live reads the query too, and
+		// joins a value sent in both ("Invalid field value sourceVersion=V1,V1").
 		req = akamai.Request{Method: http.MethodPost, Path: v2Path + "/big-aliases/" + strconv.FormatInt(alias.ID, 10) + "/versions", Body: body, ContentType: contentType}
 	} else {
-		if alias.ActiveVersion == "" {
-			return ncf.AliasVersion{}, apperr.New(apperr.Bug, "create a version of %s: no source version (the planned active version is unknown)", alias.Name)
-		}
 		req = akamai.Request{Method: http.MethodPost, Path: s.aliasPath(alias.ID) + "/versions", JSON: struct {
 			Entries       []string `json:"entries"`
 			SourceVersion string   `json:"sourceVersion"`
@@ -208,9 +212,42 @@ func (s *V2) CreateVersion(ctx context.Context, alias ncf.LiveAlias, entries []s
 	return ncf.AliasVersion{Version: v.Version, Active: v.IsActive}, nil
 }
 
-// bigUpload is the multipart form of POST /big-aliases/{id}/versions: the
-// entries as a .txt file, one per line, plus aliasName and ipVersion.
-func bigUpload(alias ncf.LiveAlias, entries []string) ([]byte, string, error) {
+// CreateAlias creates an alias: JSON for SOURCE and DIPA (POST /aliases), a
+// multipart .txt upload for BIG (POST /big-aliases). Either activates the
+// first version on arrival. The response is that version, naming the new
+// alias's id; a response that names none is as ambiguous as a lost one, so
+// the caller looks the name up.
+func (s *V2) CreateAlias(ctx context.Context, n ncf.NewAlias) (ncf.LiveAlias, error) {
+	var v v2Version
+	var req akamai.Request
+	if n.Type == "BIG" {
+		body, contentType, err := bigUpload(ncf.LiveAlias{Name: n.Name, IPVersion: n.IPVersion}, "", n.Entries)
+		if err != nil {
+			return ncf.LiveAlias{}, err
+		}
+		req = akamai.Request{Method: http.MethodPost, Path: v2Path + "/big-aliases", Body: body, ContentType: contentType}
+	} else {
+		req = akamai.Request{Method: http.MethodPost, Path: v2Path + "/aliases", JSON: struct {
+			AliasName     string   `json:"aliasName"`
+			AliasListType string   `json:"aliasListType"`
+			IPVersion     string   `json:"ipVersion"`
+			Entries       []string `json:"entries"`
+		}{n.Name, n.Type, n.IPVersion, n.Entries}}
+	}
+	if err := s.c.Do(ctx, req, &v); err != nil {
+		return ncf.LiveAlias{}, err
+	}
+	if v.AliasID == 0 {
+		return ncf.LiveAlias{}, &apperr.Error{Kind: apperr.Upstream, Message: "create alias: the response names no alias",
+			Upstream: &apperr.UpstreamDetail{Method: req.Method, Path: req.Path, Ambiguous: true}}
+	}
+	return ncf.LiveAlias{ID: v.AliasID, Name: n.Name, Type: n.Type, IPVersion: n.IPVersion, Editable: true, ActiveVersion: v.Version}, nil
+}
+
+// bigUpload is the multipart form of POST /big-aliases (create) and POST
+// /big-aliases/{id}/versions: the entries as a .txt file, one per line, plus
+// aliasName, ipVersion and, for a version, sourceVersion.
+func bigUpload(alias ncf.LiveAlias, sourceVersion string, entries []string) ([]byte, string, error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	if err := w.WriteField("aliasName", alias.Name); err != nil {
@@ -218,6 +255,11 @@ func bigUpload(alias ncf.LiveAlias, entries []string) ([]byte, string, error) {
 	}
 	if err := w.WriteField("ipVersion", alias.IPVersion); err != nil {
 		return nil, "", err
+	}
+	if sourceVersion != "" { // a new version; a new alias has none
+		if err := w.WriteField("sourceVersion", sourceVersion); err != nil {
+			return nil, "", err
+		}
 	}
 	fw, err := w.CreateFormFile("file", alias.Name+".txt")
 	if err != nil {

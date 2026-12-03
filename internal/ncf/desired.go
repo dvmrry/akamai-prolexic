@@ -54,13 +54,18 @@ const (
 // Valid reports whether r is a role an alias can have.
 func (r Role) Valid() bool { return r == RoleDeny || r == RoleAllow || r == RoleDestination }
 
-// Alias is one managed alias: keyed by name, pinned by id, type asserted.
+// Alias is one managed alias: keyed by name, pinned by id, type asserted. An
+// alias with no id is one to create: apply creates it, and its id goes into
+// the file afterwards.
 type Alias struct {
-	Name    string  `json:"name"`
-	ID      int64   `json:"id"`
-	Type    string  `json:"type" enum:"SOURCE,BIG,DIPA"`
-	Role    Role    `json:"role" enum:"deny,allow,destination"`
-	Entries []Entry `json:"entries"`
+	Name string `json:"name"`
+	ID   int64  `json:"id,omitempty" doc:"The live alias's id. Absent for an alias apply is to create; once created, add its id."`
+	Type string `json:"type" enum:"SOURCE,BIG,DIPA"`
+	// IPVersion is required to create an alias (a list of GEO:: or ASN::
+	// entries doesn't imply one); on an existing alias, the plan checks it.
+	IPVersion string  `json:"ipVersion,omitempty" enum:"V4,V6" doc:"V4 or V6. Required for an alias to create (no id); optional otherwise, and then it must match the live alias."`
+	Role      Role    `json:"role" enum:"deny,allow,destination"`
+	Entries   []Entry `json:"entries"`
 }
 
 // DenySide reports whether the own-space check applies: a deny-role alias of

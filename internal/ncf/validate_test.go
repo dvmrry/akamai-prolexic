@@ -65,7 +65,7 @@ func TestValidateFindings(t *testing.T) {
 			"GEO::ZZ",
 		), expired, badDate)},
 		{Name: "allow", ID: 1, Type: "LIST", Role: "maybe", Entries: entries("203.0.113.0/24")},
-		{Name: "Bad", ID: 0, Type: "DIPA", Role: RoleAllow},
+		{Name: "Bad", ID: -1, Type: "DIPA", Role: RoleAllow},
 	}}
 	got := codes(testChecker().Validate(f, nil))
 	want := []string{
@@ -262,5 +262,28 @@ func TestValidateReservedASNs(t *testing.T) {
 	f := testFile(Alias{Name: "block-asn", ID: 1, Type: "SOURCE", Role: RoleDeny, Entries: entries("ASN::64500")})
 	if fs := c.Validate(f, nil); len(fs) != 1 || fs[0].Message != "AS64500 is reserved (documentation, 64496–64511): it never originates internet traffic, so no rule can match it" {
 		t.Errorf("findings = %+v", fs)
+	}
+}
+
+// A DIPA alias holds destination IPs only. The type is the file's, so the
+// check is offline: validate, add and remove refuse a GEO:: or ASN:: entry in
+// one before any read.
+func TestValidateGeoASNOnlyOnSourceSideTypes(t *testing.T) {
+	f := testFile(
+		Alias{Name: "dst", ID: 1, Type: "DIPA", Role: RoleDestination, Entries: entries("203.0.113.0/26", "GEO::US", "ASN::64500")},
+		Alias{Name: "block-v4", ID: 2, Type: "SOURCE", Role: RoleDeny, Entries: entries("GEO::US", "ASN::64500")},
+	)
+	if got := codes(testChecker().Validate(f, nil)); !slices.Equal(got, []string{"error entry_type dst GEO::US", "error entry_type dst ASN::64500"}) {
+		t.Errorf("findings = %q", got)
+	}
+}
+
+// ipVersion is checked for invisible characters like every other field, so
+// a pasted zero-width space reads as one, not as a wrong IP version (review
+// of PR 10, #8).
+func TestValidateInvisibleIPVersion(t *testing.T) {
+	f := testFile(Alias{Name: "block-new", Type: "SOURCE", IPVersion: "V4\u200b", Role: RoleDeny, Entries: entries("192.0.2.0/25")})
+	if got := codes(testChecker().Validate(f, nil)); !slices.Contains(got, "error invisible_character block-new") {
+		t.Errorf("findings = %q", got)
 	}
 }

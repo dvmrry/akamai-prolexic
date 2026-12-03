@@ -21,8 +21,8 @@ const (
 	failLanded faultMode = "landed" // ambiguous, and it did land
 )
 
-// faultStore fails the failAt-th write (CreateVersion or Activate, rollback
-// re-activations included) in the given mode. Reads pass through.
+// faultStore fails the failAt-th write (CreateVersion, CreateAlias or
+// Activate, rollback re-activations included) in the given mode. Reads pass through.
 type faultStore struct {
 	*ncftest.Store
 	failAt, writes int
@@ -54,6 +54,15 @@ func (f *faultStore) CreateVersion(ctx context.Context, l ncf.LiveAlias, entries
 		return ncf.AliasVersion{}, err
 	}
 	return v, err
+}
+
+func (f *faultStore) CreateAlias(ctx context.Context, n ncf.NewAlias) (ncf.LiveAlias, error) {
+	var l ncf.LiveAlias
+	err := f.inject(func() (err error) { l, err = f.Store.CreateAlias(ctx, n); return err })
+	if err != nil {
+		return ncf.LiveAlias{}, err // lost or landed, the caller hears only the failure
+	}
+	return l, nil
 }
 
 func (f *faultStore) Activate(ctx context.Context, id int64, v string) error {
