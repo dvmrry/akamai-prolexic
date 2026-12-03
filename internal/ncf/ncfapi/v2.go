@@ -79,6 +79,9 @@ type v2Version struct {
 	Entries       []string `json:"entries"`
 	Comments      string   `json:"comments"`
 	SourceVersion string   `json:"sourceVersion"`
+	// EntriesCount is in the version list only; a pointer, so a missing count
+	// reads as unknown rather than as an empty version.
+	EntriesCount *int `json:"entriesCount"`
 }
 
 func (s *V2) ListAliases(ctx context.Context) ([]ncf.LiveAlias, error) {
@@ -132,7 +135,10 @@ func (s *V2) ListVersions(ctx context.Context, id int64) ([]ncf.AliasVersion, er
 	}
 	out := make([]ncf.AliasVersion, len(rows))
 	for i, v := range rows {
-		out[i] = ncf.AliasVersion{Version: v.Version, Active: v.IsActive, Comment: v.Comments, Source: v.SourceVersion}
+		out[i] = ncf.AliasVersion{Version: v.Version, Active: v.IsActive, Comment: v.Comments, Source: v.SourceVersion, EntriesCount: -1}
+		if v.EntriesCount != nil {
+			out[i].EntriesCount = *v.EntriesCount
+		}
 	}
 	return out, nil
 }
@@ -186,6 +192,11 @@ func (s *V2) CreateVersion(ctx context.Context, alias ncf.LiveAlias, entries []s
 		}{entries, alias.ActiveVersion, false, truncate(comment, 255)}}
 	}
 	if err := s.c.Do(ctx, req, &v); err != nil {
+		if u := apperr.UpstreamOf(err); u != nil && u.Status == http.StatusConflict && u.ErrorCode == "DUPLICATE_ALIAS_VERSION" {
+			// Refused and nothing created: the entries match an existing
+			// version's. Live answers this for an inactive version too.
+			return ncf.AliasVersion{}, fmt.Errorf("%w: %w", ncf.ErrDuplicateVersion, err)
+		}
 		return ncf.AliasVersion{}, err
 	}
 	if v.Version == "" {

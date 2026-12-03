@@ -148,7 +148,8 @@ func TestApplyNonAmbiguousCreateFailureIsNotProbed(t *testing.T) {
 	s := world()
 	s.CreateErr = apperr.New(apperr.Upstream, "HTTP 400: bad entry")
 	_, err := apply(t, s, desired("192.0.2.0/25"), nil)
-	if err == nil || s.Count("ListVersions") != 1 { // only the pre-create snapshot
+	// Nothing is read after the refused create: it isn't ambiguous.
+	if err == nil || s.Calls[len(s.Calls)-1] != "CreateVersion" {
 		t.Errorf("err = %v, calls %v", err, s.Calls)
 	}
 }

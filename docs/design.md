@@ -114,9 +114,15 @@ A check lives at the lowest layer that has the information. Higher layers may re
 
 - The digest is sha256 over the plan's settings (the removal limit, and whether live own space was skipped) and each alias's id, name, `activeVersion`, add/remove sets, `desiredHash` (sha256 over the alias's expected entries after apply, canonical and sorted), `role` and `roleSource`: the side the own-space checks ran on is part of what was reviewed, so a side that changes before apply moves the digest. Metadata isn't included because it never reaches the API.
 - Apply runs in three phases, so no alias is activated unless every alias's new version verified:
-  1. For each alias: check the conflict token, create a version, re-read it and compare it to desired.
+  1. For each alias: check the conflict token, create a version (or reuse one, below), re-read it and compare it to desired.
   2. Activate all of them.
   3. Wait until `prodVersion` matches for all, the ACL deployment reports no failed rules, no ruleset at or after the production version is FAILED, and nothing is processing.
+- **An existing entry set is reactivated, never created again.** Live NCF refuses a new version whose entries match any existing version's, active or not (409 `DUPLICATE_ALIAS_VERSION`), and v2 can't delete a version. Without reuse, a `git revert` could never be applied, and neither could a fixed file after a failed multi-alias apply (the aliases created before the failure keep inactive versions with the old set).
+  - For each changed alias, the plan looks for an inactive version holding exactly the desired entries (`reuse`, shown as "reactivates V*n*"), whoever created it and whatever its comment. It reads only versions whose listed `entriesCount` matches (a missing count is read), so a BIG alias's history isn't downloaded whole.
+  - `reuse` is not in the digest. It is how apply makes the change, not what the change is: either way the alias ends with the desired entries, verified, and phase 1 still checks the conflict token. Pinning it would refuse a retry with the reviewed plan, since the first attempt's own version only appears after the review. Apply decides it afresh in its own plan.
+  - Apply re-reads the reused version and refuses it (nothing created) unless it still holds exactly the desired entries and isn't active. It then activates it in phase 2 like a created version: a reused BIG version isn't uploaded, so unlike a BIG create it doesn't activate on arrival. The result marks it `reused: true`; the version keeps its original comment and creator, so the portal's audit shows the old change, and the apply result names this one.
+  - A create refused as a duplicate created nothing, so apply looks again, reading every version (the matching version appeared after the plan, or its count as stored hid it). If none holds the entries, apply fails (exit 8).
+  - Not confirmed live: whether a duplicate BIG upload is refused the same way. Reuse covers BIG either way.
 - An ambiguous create is resolved from the version list:
   - no new version: it didn't land, and re-running is safe;
   - exactly one: it landed and goes on to verification, if it carries this apply's comment and source version (a SOURCE or DIPA version that doesn't is another writer's: exit 8). BIG uploads carry no marker, so for them entry verification is the only check;

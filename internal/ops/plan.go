@@ -47,6 +47,11 @@ func (d *PlanDoc) WriteText(w io.Writer) error {
 		}
 		fmt.Fprintf(w, "~ %s (%d) %s %s, activeVersion %s\n", al.Name, al.ID, al.Type, al.IPVersion, dash(al.ActiveVersion))
 		fmt.Fprintf(w, "    role %s (from %s)\n", al.Role, al.RoleSource)
+		if al.Reuse != "" {
+			// NCF refuses a second version with these entries, so apply
+			// activates the one that has them.
+			fmt.Fprintf(w, "    reactivates %s, which already holds exactly these entries (no new version)\n", al.Reuse)
+		}
 		for _, e := range al.Add {
 			meta := ""
 			if e.Ticket != "" {
@@ -175,7 +180,11 @@ func (d *ApplyDoc) WriteText(w io.Writer) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "ALIAS\tID\tSTATUS\tFROM\tVERSION\t+\t-\tTO PRODUCTION")
 	for _, al := range d.Result.Aliases {
-		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\t%d\t%d\t%s\n", al.Name, al.ID, al.Status, dash(al.FromVersion), dash(al.Version), len(al.Add), len(al.Remove), toProduction(al))
+		version := dash(al.Version)
+		if al.Reused {
+			version += " (reused)"
+		}
+		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\t%d\t%d\t%s\n", al.Name, al.ID, al.Status, dash(al.FromVersion), version, len(al.Add), len(al.Remove), toProduction(al))
 	}
 	return tw.Flush()
 }

@@ -128,6 +128,27 @@ func (s *Store) AddVersions(id int64, n int) {
 	}
 }
 
+// AddVersion appends one inactive version holding entries, as another writer
+// (or the portal) would, and returns its id. Unlike CreateVersion it doesn't
+// refuse a duplicate: tests use it to build histories live NCF wouldn't.
+func (s *Store) AddVersion(id int64, entries ...string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.aliases[id]
+	a.versions = append(a.versions, slices.Clone(entries))
+	return versionID(len(a.versions))
+}
+
+// Duplicate is CreateVersion's refusal, as live NCF v2 words it: 409
+// DUPLICATE_ALIAS_VERSION, wrapped so errors.Is finds ncf.ErrDuplicateVersion.
+func Duplicate(id int64, version string) error {
+	return fmt.Errorf("%w: %w", ncf.ErrDuplicateVersion, &apperr.Error{
+		Kind:     apperr.Conflict,
+		Message:  fmt.Sprintf("HTTP 409: Version=%s of alias=%d exists with same set of entries", version, id),
+		Upstream: &apperr.UpstreamDetail{Method: "POST", Path: fmt.Sprintf("/aliases/%d/versions", id), Status: 409, ErrorCode: "DUPLICATE_ALIAS_VERSION"},
+	})
+}
+
 // Activate is exported for tests that simulate an out-of-band change.
 func (s *Store) ActivateNow(id int64, entries ...string) {
 	s.mu.Lock()
@@ -228,7 +249,7 @@ func (s *Store) ListVersions(_ context.Context, id int64) ([]ncf.AliasVersion, e
 	}
 	out := make([]ncf.AliasVersion, len(a.versions))
 	for i := range a.versions {
-		out[i] = ncf.AliasVersion{Version: versionID(i + 1), Active: versionID(i+1) == a.live.ActiveVersion}
+		out[i] = ncf.AliasVersion{Version: versionID(i + 1), Active: versionID(i+1) == a.live.ActiveVersion, EntriesCount: len(a.versions[i])}
 		if i < len(a.meta) {
 			out[i].Comment, out[i].Source = a.meta[i].Comment, a.meta[i].Source
 		}
@@ -269,6 +290,11 @@ func (s *Store) CreateVersion(_ context.Context, l ncf.LiveAlias, entries []stri
 		return ncf.AliasVersion{}, notFound(l.ID)
 	}
 	s.Comments = append(s.Comments, comment)
+	for i, v := range a.versions {
+		if ncf.SameEntries(v, entries) {
+			return ncf.AliasVersion{}, Duplicate(l.ID, versionID(i+1))
+		}
+	}
 	if s.CreateErr != nil && !s.CreateLands {
 		return ncf.AliasVersion{}, s.CreateErr
 	}

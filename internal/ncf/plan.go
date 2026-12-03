@@ -57,6 +57,11 @@ type AliasPlan struct {
 	Remove        []Entry `json:"remove"`
 	Unchanged     int     `json:"unchanged"`
 	DesiredHash   string  `json:"desiredHash" doc:"sha256 over the alias's expected entries after apply (canonical, sorted): verify compares live with it."`
+	// Reuse is how apply makes the change, not what it changes, so the
+	// digest leaves it out: either way the alias ends up with the desired
+	// entries, verified. A retry with the reviewed plan must still apply
+	// after its own first attempt left a matching version.
+	Reuse string `json:"reuse" doc:"An inactive version that already holds exactly the desired entries (an earlier set, or a failed apply's version): apply activates it instead of creating one, since NCF refuses a version whose entries match an existing one's. Empty when apply creates a version. Not in the digest: apply decides it afresh."`
 
 	// desired is the full canonical entry list apply writes.
 	desired []string
@@ -253,6 +258,11 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 			checked = append(staticOwnSpace(f), own...)
 		}
 		c.liveChecks(side, full, &ap, checked, ownASNs, opts, add)
+		if ap.Changed() && ap.ActiveVersion != "" {
+			if ap.Reuse, err = reusable(ctx, store, ap, true); err != nil {
+				return nil, apperr.Wrap(apperr.KindOf(err), err, "look for a version of %s that already holds the desired entries", a.Name)
+			}
+		}
 		p.Aliases = append(p.Aliases, ap)
 	}
 	crossAliasMoves(p.Aliases, add)
@@ -425,6 +435,36 @@ func withEntries(ctx context.Context, store Store, l LiveAlias) (LiveAlias, erro
 	}
 	l.Entries = v.Entries
 	return l, nil
+}
+
+// reusable is an inactive version of ap's alias that already holds exactly
+// the desired entries, or "". NCF refuses to create such a version
+// (ErrDuplicateVersion), so apply activates it instead: a revert to an
+// earlier entry set, or a retry after a failed apply. byCount skips versions
+// whose listed entry count can't match, so a BIG alias's history isn't read
+// whole; after a refused create, apply looks again at every version, in case
+// a count (as stored, not normalised) hid the match.
+func reusable(ctx context.Context, store Store, ap AliasPlan, byCount bool) (string, error) {
+	versions, err := store.ListVersions(ctx, ap.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, v := range versions {
+		if v.Active || v.Version == ap.ActiveVersion {
+			continue
+		}
+		if byCount && v.EntriesCount >= 0 && v.EntriesCount != len(ap.desired) {
+			continue
+		}
+		got, err := store.GetVersion(ctx, ap.ID, v.Version)
+		if err != nil {
+			return "", err
+		}
+		if SameEntries(got.Entries, ap.desired) {
+			return v.Version, nil
+		}
+	}
+	return "", nil
 }
 
 // summariseOwnSpace counts own-space prefixes per source; Analytics sources

@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+
+	"github.com/dvmrry/akamai-prolexic/internal/ncf"
 )
 
 // fakeNCF is a stateful NCF v2 account. Registered on a fakeAPI it serves
@@ -175,6 +177,13 @@ func (f *fakeAPI) ncfV2(aliases ...*fakeAlias) *fakeNCF {
 			n.mu.Lock()
 			defer n.mu.Unlock()
 			n.Creates = append(n.Creates, raw)
+			for i, v := range a.Versions { // live refuses a duplicate set, active or not
+				if ncf.SameEntries(v, req.Entries) {
+					reply(w, 409, map[string]any{"errorCode": "DUPLICATE_ALIAS_VERSION", "title": "Conflict",
+						"detail": fmt.Sprintf("Version=%s of alias=%d exists with same set of entries", vname(i+1), a.ID)})
+					return
+				}
+			}
 			a.Versions = append(a.Versions, req.Entries)
 			if req.IsActive {
 				a.Active = len(a.Versions)

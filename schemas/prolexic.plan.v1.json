@@ -104,6 +104,10 @@
             },
             "type": "array"
           },
+          "reuse": {
+            "description": "An inactive version that already holds exactly the desired entries (an earlier set, or a failed apply's version): apply activates it instead of creating one, since NCF refuses a version whose entries match an existing one's. Empty when apply creates a version. Not in the digest: apply decides it afresh.",
+            "type": "string"
+          },
           "role": {
             "description": "The effective role: derived from the deployed rules when one references the alias, else the file's.",
             "enum": [
@@ -137,6 +141,7 @@
           "name",
           "prodVersion",
           "remove",
+          "reuse",
           "role",
           "roleSource",
           "type",
