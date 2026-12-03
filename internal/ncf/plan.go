@@ -94,13 +94,6 @@ const DefaultMaxRemovals = 10
 // destination IPs.
 var geoASNTypes = []string{"SOURCE", "BIG"}
 
-// countLimits are the entry-count bounds per alias type.
-var countLimits = map[string][2]int{
-	"SOURCE": {0, 50},
-	"DIPA":   {0, 50},
-	"BIG":    {51, 19999},
-}
-
 // MakePlan validates f offline, then against live. If the offline checks
 // fail, it returns without contacting the API. An error return means the
 // plan couldn't be computed (credentials, upstream); findings are in the
@@ -357,12 +350,6 @@ func (c *Checker) liveChecks(a Alias, l LiveAlias, ap *AliasPlan, own []OwnSpace
 			if src, ours := ownASNs[v.ASN()]; ours && v.Kind() == KindASN && a.DenySide() {
 				add(Error, "own_space", a.Name, key, "deny entry %s is our own AS (%s): it would block our own network", key, src)
 			}
-		}
-	}
-
-	if lim, ok := countLimits[l.Type]; ok {
-		if n := len(a.Entries); n < lim[0] || n > lim[1] {
-			add(Error, "count_limit", a.Name, "", "%s aliases hold %d–%d entries; this one would hold %d", l.Type, lim[0], lim[1], n)
 		}
 	}
 

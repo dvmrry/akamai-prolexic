@@ -1,6 +1,7 @@
 package ncf_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -138,5 +139,19 @@ func TestRemoveEntries(t *testing.T) {
 	ch, err = checker().RemoveEntries(f, canonical(t, f), ncf.RemoveRequest{Alias: "block-v4", Entries: []string{"203.0.113.9", "bogus"}, Ticket: "SEC-2"})
 	if err != nil || !ch.Blocked() || !slices.Contains(changeCodes(ch.Findings), "error not_present 203.0.113.9/32") || !slices.Contains(changeCodes(ch.Findings), "error entry bogus") {
 		t.Errorf("blocked = %v, findings = %v, err = %v", ch.Blocked(), changeCodes(ch.Findings), err)
+	}
+}
+
+// add wrote a 51st entry to a SOURCE alias in the live test, and validate
+// passed it: the limit is the type's, so the change is blocked offline.
+func TestAddRefusesAnEntryPastTheCountLimit(t *testing.T) {
+	var es []string
+	for i := range 50 {
+		es = append(es, fmt.Sprintf("192.0.2.%d", i))
+	}
+	f := desired(es...)
+	ch, err := checker().AddEntries(f, canonical(t, f), ncf.AddRequest{Alias: "block-v4", Entries: []string{"198.51.100.9"}, Ticket: "SEC-1", Reason: "r"})
+	if err != nil || !ch.Blocked() || !slices.Contains(changeCodes(ch.Findings), "error count_limit ") {
+		t.Errorf("err = %v, blocked = %v, findings = %v", err, ch != nil && ch.Blocked(), changeCodes(ch.Findings))
 	}
 }

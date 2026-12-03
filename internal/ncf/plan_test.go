@@ -149,10 +149,14 @@ func TestPlanLiveFindings(t *testing.T) {
 			[]string{"error alias_missing block-v4"}},
 		{"renamed", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Name = "block-old" }, defaults,
 			[]string{"error alias_mismatch block-old"}},
-		{"retyped", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Type = "BIG" }, defaults,
+		{"retyped", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Type = "DIPA" }, defaults,
 			[]string{"error alias_mismatch block-v4"}},
 		{"managed", func(f *ncf.File, _ *ncftest.Store) {
-			f.Aliases[0] = ncf.Alias{Name: "akamai-threats", ID: 900, Type: "BIG", Role: ncf.RoleDeny}
+			var es []string // a BIG alias holds at least 51
+			for i := range 51 {
+				es = append(es, fmt.Sprintf("192.0.2.%d", i))
+			}
+			f.Aliases[0] = ncf.Alias{Name: "akamai-threats", ID: 900, Type: "BIG", Role: ncf.RoleDeny, Entries: entries(es...)}
 		}, defaults, []string{"error alias_not_editable akamai-threats"}},
 		{"family", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Entries = entries("2001:db8::/32") }, defaults,
 			[]string{"error address_family block-v4 2001:db8::/32"}},

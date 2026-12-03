@@ -103,6 +103,7 @@ A check lives at the lowest layer that has the information. Higher layers may re
 - **Bogons include the documentation ranges.** Synthetic fixtures must use them, so tests drop them from the list through `Env.Bogons`. The binary can't do that.
 - `GEO::` and `ASN::` are accepted on `SOURCE` and `BIG` aliases (techdocs); `DIPA` holds destination IPs only.
 - The removal threshold is 10 entries per alias per apply. `--max-removals N` raises it and `-1` removes it.
+- The entry-count limits per type (SOURCE and DIPA up to 50, BIG 51 to 19,999; `count_limit`) depend only on the type the file states, so they are offline checks: `validate`, `add` and `remove` catch them before any read.
 - There is no per-alias version limit: live NCF v2 states none, and the 10 in the alias list is only the length of its `versions` summary. So there are no version-count warnings; rotation stays an explicit, separate command if it's ever needed.
 - **Own space from Analytics** is the union of `metric-types` FBM `subnets` across all customer names, in use or not. The spec has no field called "protected prefixes", so **verify** that these are the right prefixes. IPv4-mapped prefixes are unmapped, like entries, so they compare with IPv4 entries. A subnet that isn't a prefix is an error (`own_space_unreadable`): it is own space nothing could check against.
   - A customer name with none produces a warning: an empty list means unknown, not "nothing protected".

@@ -188,3 +188,35 @@ func TestValidateRefusesInvisibleCharacters(t *testing.T) {
 		t.Errorf("plain non-ASCII: %v", codes(fs))
 	}
 }
+
+// The entry-count limits depend only on the type, which the file states, so
+// they are offline checks: validate and add catch them before any read.
+func TestValidateCountLimits(t *testing.T) {
+	hosts := func(n int) []Entry {
+		var es []Entry
+		for i := range n {
+			es = append(es, Entry{CIDR: fmt.Sprintf("192.0.2.%d/32", i)})
+		}
+		return es
+	}
+	tests := []struct {
+		typ  string
+		n    int
+		want bool
+	}{
+		{"SOURCE", 50, false}, {"SOURCE", 51, true}, {"DIPA", 0, false}, {"DIPA", 51, true},
+		{"BIG", 51, false}, {"BIG", 50, true},
+	}
+	for _, tt := range tests {
+		role := RoleDeny
+		if tt.typ == "DIPA" {
+			role = RoleDestination
+		}
+		f := testFile(Alias{Name: "some-alias", ID: 1, Type: tt.typ, Role: role, Entries: hosts(tt.n)})
+		f.OwnSpace.Prefixes = nil
+		got := slices.Contains(codes(testChecker().Validate(f, nil)), "error count_limit some-alias")
+		if got != tt.want {
+			t.Errorf("%s with %d entries: count_limit = %t, want %t", tt.typ, tt.n, got, tt.want)
+		}
+	}
+}

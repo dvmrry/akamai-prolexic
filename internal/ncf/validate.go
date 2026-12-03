@@ -61,6 +61,15 @@ var aliasName = regexp.MustCompile(`^[a-z][a-z0-9_-]{2,49}$`)
 
 var aliasTypes = []string{"SOURCE", "BIG", "DIPA"}
 
+// countLimits are the entry-count bounds per alias type. They depend only on
+// the type, which the file states, so they are checked offline: validate,
+// add and remove catch them before any read.
+var countLimits = map[string][2]int{
+	"SOURCE": {0, 50},
+	"DIPA":   {0, 50},
+	"BIG":    {51, 19999},
+}
+
 // Validate runs the offline checks: no credentials, no network. raw, when
 // non-nil, is the file as read; it must be byte-identical to the canonical
 // form.
@@ -105,6 +114,8 @@ func (c *Checker) Validate(f *File, raw []byte) []Finding {
 		ids[a.ID] = true
 		if !slices.Contains(aliasTypes, a.Type) {
 			add(Error, "alias_type", a.Name, "", "type must be SOURCE, BIG or DIPA, not %q", a.Type)
+		} else if lim := countLimits[a.Type]; len(a.Entries) < lim[0] || len(a.Entries) > lim[1] {
+			add(Error, "count_limit", a.Name, "", "%s aliases hold %d–%d entries; this one would hold %d", a.Type, lim[0], lim[1], len(a.Entries))
 		}
 		if !a.Role.Valid() {
 			add(Error, "alias_role", a.Name, "", "role must be deny, allow or destination, not %q", a.Role)
