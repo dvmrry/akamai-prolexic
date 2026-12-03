@@ -16,7 +16,7 @@ prolexic export [flags]
       --all           also add editable live aliases the file doesn't name
       --file string   the desired file (required)
   -h, --help          help for export
-      --role string   role for aliases no deployed rule references (deployed rules decide the rest): deny or allow (default "deny")
+      --role string   role for SOURCE and BIG aliases no deployed rule references (deployed rules decide the rest; a DIPA alias is a destination): deny or allow (default "deny")
 ```
 
 ### Options inherited from parent commands

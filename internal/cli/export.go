@@ -29,6 +29,6 @@ func newExportCmd(a *app) *cobra.Command {
 	}
 	fileFlag(cmd, &in.File)
 	cmd.Flags().BoolVar(&in.All, "all", false, "also add editable live aliases the file doesn't name")
-	cmd.Flags().StringVar(&role, "role", string(ncf.RoleDeny), "role for aliases no deployed rule references (deployed rules decide the rest): deny or allow")
+	cmd.Flags().StringVar(&role, "role", string(ncf.RoleDeny), "role for SOURCE and BIG aliases no deployed rule references (deployed rules decide the rest; a DIPA alias is a destination): deny or allow")
 	return cmd
 }
