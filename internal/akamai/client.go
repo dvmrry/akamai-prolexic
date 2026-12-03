@@ -338,10 +338,27 @@ func statusError(req Request, status int, body []byte) error {
 		Ambiguous:  !req.safe() && status >= 500,
 	}
 	msg := fmt.Sprintf("%s %s: HTTP %d", req.Method, req.Path, status)
+	kind := kindForStatus(status)
+	if refusals[d.ErrorCode] && status >= 400 && status < 500 {
+		msg, kind = fmt.Sprintf("%s %s: NCF refused the request (HTTP %d)", req.Method, req.Path, status), apperr.Validation
+	}
 	if s := firstNonEmpty(d.Detail, d.Title, d.ErrorCode); s != "" {
 		msg += ": " + s
 	}
-	return &apperr.Error{Kind: kindForStatus(status), Message: msg, Upstream: d}
+	return &apperr.Error{Kind: kind, Message: msg, Upstream: d}
+}
+
+// refusals are the NCF error codes that refuse what the request asked to
+// store, whatever the status (live sends 400, 404 or 409): the request is
+// wrong, not missing, failing upstream or racing another writer. The first
+// three were seen live; the rest are in the v2 spec.
+var refusals = map[string]bool{
+	"PREFIX_NOT_FOUND":        true, // a DIPA entry outside the account
+	"INVALID_ASN":             true, // a reserved or unallocated AS number
+	"DUPLICATE_ALIAS_VERSION": true, // entries matching an existing version's
+	"INVALID_ENTRIES_FOUND":   true,
+	"INVALID_ENTRIES_COUNT":   true,
+	"EXCEEDS_ALIAS_LIMIT":     true,
 }
 
 func kindForStatus(status int) apperr.Kind {

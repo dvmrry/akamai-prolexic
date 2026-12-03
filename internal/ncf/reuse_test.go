@@ -180,7 +180,7 @@ func TestApplyDuplicateWithNoMatchingVersionFails(t *testing.T) {
 	s := world()
 	s.CreateErr = ncftest.Duplicate(101, "V9")
 	res, err := apply(t, s, desired("192.0.2.0/25"), nil)
-	if !errors.Is(err, ncf.ErrDuplicateVersion) || apperr.KindOf(err) != apperr.Conflict {
+	if !errors.Is(err, ncf.ErrDuplicateVersion) || apperr.KindOf(err) != apperr.Validation {
 		t.Fatalf("err = %v (%s)", err, apperr.KindOf(err))
 	}
 	if a := res.Aliases[0]; a.Status != ncf.StatusFailed || a.Version != "" || s.Count("Activate") != 0 {

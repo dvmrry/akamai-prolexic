@@ -143,8 +143,8 @@ func (s *Store) AddVersion(id int64, entries ...string) string {
 // DUPLICATE_ALIAS_VERSION, wrapped so errors.Is finds ncf.ErrDuplicateVersion.
 func Duplicate(id int64, version string) error {
 	return fmt.Errorf("%w: %w", ncf.ErrDuplicateVersion, &apperr.Error{
-		Kind:     apperr.Conflict,
-		Message:  fmt.Sprintf("HTTP 409: Version=%s of alias=%d exists with same set of entries", version, id),
+		Kind:     apperr.Validation,
+		Message:  fmt.Sprintf("NCF refused the request (HTTP 409): Version=%s of alias=%d exists with same set of entries", version, id),
 		Upstream: &apperr.UpstreamDetail{Method: "POST", Path: fmt.Sprintf("/aliases/%d/versions", id), Status: 409, ErrorCode: "DUPLICATE_ALIAS_VERSION"},
 	})
 }

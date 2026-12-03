@@ -307,7 +307,7 @@ func TestV2CreateDuplicateIsErrDuplicateVersion(t *testing.T) {
 		f.routes["POST /aliases/101/versions"] = refuse
 		f.routes["POST /big-aliases/101/versions"] = refuse
 		_, err := s.CreateVersion(context.Background(), ncf.LiveAlias{ID: 101, Name: "block-v4", Type: typ, IPVersion: "V4", ActiveVersion: "V3"}, []string{"192.0.2.0/25"}, "c")
-		if !errors.Is(err, ncf.ErrDuplicateVersion) || apperr.KindOf(err) != apperr.Conflict || apperr.UpstreamOf(err).ErrorCode != "DUPLICATE_ALIAS_VERSION" {
+		if !errors.Is(err, ncf.ErrDuplicateVersion) || apperr.KindOf(err) != apperr.Validation || apperr.UpstreamOf(err).ErrorCode != "DUPLICATE_ALIAS_VERSION" {
 			t.Errorf("%s: err = %v", typ, err)
 		}
 	}

@@ -66,6 +66,16 @@ The desired file or the plan has errors. Nothing was written. The findings say w
 | `not_canonical` | The file was hand-edited. Run `prolexic fmt --file desired.json` and review the diff. |
 | `invisible_character` | A field holds a character that doesn't show (a zero-width space, a bidi override), usually from a copy-paste. The message names the field and the code point. Retype the value. Zero-width joiners count too, so a reason can't hold a joined emoji (a family or a profession emoji) or text that needs U+200C: with the zero-width space they are the alphabet of hidden-text tricks. |
 
+Akamai can refuse a write the same way: `NCF refused the request (HTTP …)` during `apply`. Nothing was written for that alias. Any alias apply had already activated was rolled back.
+
+| code | means |
+| --- | --- |
+| `PREFIX_NOT_FOUND` | A protected-destination (DIPA) entry isn't one of the account's prefixes. Remove it, or ask Akamai to add the prefix to the account. |
+| `INVALID_ASN` | An `ASN::` entry is reserved or unallocated. Check the number. |
+| `INVALID_ENTRIES_FOUND`, `INVALID_ENTRIES_COUNT` | Akamai rejected an entry, or the alias's entry count. The message says which. |
+| `EXCEEDS_ALIAS_LIMIT` | The account is at its limit for that alias type. |
+| `DUPLICATE_ALIAS_VERSION` | With `refused as a duplicate, but no inactive version holds the desired entries`: Akamai says a version with these entries exists, and `prolexic` can't find it in the version list. Run `prolexic aliases versions --name X` and compare; if a version does hold the entries, raise it with Akamai support. Otherwise apply reuses that version and you never see this. |
+
 ## Exit 7: drift
 
 | from | means | what to do |
@@ -78,8 +88,6 @@ The desired file or the plan has errors. Nothing was written. The findings say w
 ## Exit 8: conflict
 
 Someone else is writing to the same alias. That includes `… is active, not this apply's …: someone else activated it`: another version went live while `apply` was waiting. `prolexic` stopped rather than overwrite their change. **Find out who before doing anything else.** Then re-run `plan`, review, and apply.
-
-One exit 8 is not another writer: `refused as a duplicate, but no inactive version holds the desired entries`. Akamai said a version with these entries already exists, and `prolexic` couldn't find it in the version list. Nothing was created. Run `prolexic aliases versions --name X` and compare; if a version does hold the entries, raise it with Akamai support.
 
 ## Routed cutover
 
