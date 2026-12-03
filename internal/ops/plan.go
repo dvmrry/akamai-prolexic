@@ -108,7 +108,11 @@ func writeChecks(w io.Writer, c ncf.Checks, analytics bool) error {
 		_, err := fmt.Fprintln(w, "\nlive checks didn't run: the offline checks failed")
 		return err
 	}
-	_, err := fmt.Fprintf(w, "\nchecked against: own space %s; %d own AS numbers; %d deployed ACL rules\n", ownSpace, c.OwnASNs, c.DeployedRules)
+	rules := fmt.Sprintf("%d deployed ACL rules", c.DeployedRules)
+	if !c.DeployedRulesRead {
+		rules = "deployed ACL rules not read (no alias in the file is referenced by a rule)"
+	}
+	_, err := fmt.Fprintf(w, "\nchecked against: own space %s; %d own AS numbers; %s\n", ownSpace, c.OwnASNs, rules)
 	return err
 }
 

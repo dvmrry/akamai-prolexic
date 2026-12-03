@@ -168,8 +168,12 @@
           "additionalProperties": false,
           "properties": {
             "deployedRules": {
-              "description": "Deployed ACL rules read to derive alias sides; 0 when no alias in the file is used by one.",
+              "description": "Deployed ACL rules read to derive alias sides; see deployedRulesRead.",
               "type": "integer"
+            },
+            "deployedRulesRead": {
+              "description": "Whether the deployed ACL rules were read: only when some alias in the file is used by one. Absent means not read, not an empty ACL.",
+              "type": "boolean"
             },
             "liveChecksRan": {
               "description": "False when the offline checks failed, so the counts below are zero because nothing live was checked.",

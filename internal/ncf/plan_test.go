@@ -368,7 +368,7 @@ func TestPlanSaysWhatItCheckedAgainst(t *testing.T) {
 	f.OwnSpace.Prefixes = []string{"203.0.113.128/25"}
 	p := plan(t, s, f, ncf.PlanOptions{MaxRemovals: -1, LiveOwnSpace: live([]ncf.OwnSpacePrefix{{Prefix: netip.MustParsePrefix("198.51.100.128/25"), Source: "analytics example-a/site"}}, []ncf.OwnASN{{ASN: 64500, Source: "analytics example-a"}, {ASN: 64500, Source: "analytics example-b"}})})
 	got := fmt.Sprintf("%+v", p.Checks)
-	want := "{LiveChecksRan:true OwnSpace:[{Source:alias protected-dst Prefixes:1} {Source:analytics Prefixes:1} {Source:static Prefixes:1}] OwnASNs:1 DeployedRules:1}"
+	want := "{LiveChecksRan:true OwnSpace:[{Source:alias protected-dst Prefixes:1} {Source:analytics Prefixes:1} {Source:static Prefixes:1}] OwnASNs:1 DeployedRules:1 DeployedRulesRead:true}"
 	if got != want {
 		t.Errorf("checks = %s\nwant     %s", got, want)
 	}
