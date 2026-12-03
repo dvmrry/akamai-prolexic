@@ -62,8 +62,13 @@ func (a *fakeAlias) count(i int) int {
 }
 
 func (a *fakeAlias) listItem() map[string]any {
+	// Live lists Akamai-managed aliases under Akamai's own account.
+	account := "A-EXAMPLE"
+	if !a.Editable {
+		account = "AKAMAI-EXAMPLE"
+	}
 	item := map[string]any{
-		"accountId": "A-EXAMPLE", "aliasId": a.ID, "aliasName": a.Name, "aliasType": a.Type,
+		"accountId": account, "aliasId": a.ID, "aliasName": a.Name, "aliasType": a.Type,
 		"ipVersion": a.IPVer, "isCustomerEditable": a.Editable, "inUse": true,
 		"activeVersion": map[string]any{"version": vname(a.Active), "entriesCount": a.count(a.Active)},
 		"prodVersion":   map[string]any{"version": vname(a.Prod), "entriesCount": a.count(a.Prod), "aclRuleIndexes": []int{a.ruleIndex()}},

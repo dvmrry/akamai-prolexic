@@ -567,3 +567,23 @@ func TestCrossAliasMoveIntoAnAliasNoRuleUses(t *testing.T) {
 		t.Errorf("findings = %+v", p.Findings)
 	}
 }
+
+// Live lists Akamai-managed aliases under Akamai's own account, beside the
+// customer's editable ones: only editable aliases say which account the
+// credentials reach. Counting the managed ones refused every create (live,
+// 2026-12-03).
+func TestPlanCreateIgnoresManagedAliasesAccounts(t *testing.T) {
+	s := world()
+	s.Add(ncf.LiveAlias{ID: 901, Name: "akamai-feed", Type: "BIG", IPVersion: "V4", AccountID: "AKAMAI-EXAMPLE"}, "198.51.100.128/25")
+	if got := findingCodes(plan(t, s, newAliasFile(), defaults).Findings); len(got) != 0 {
+		t.Errorf("findings = %q", got)
+	}
+	// Managed aliases alone don't confirm the account.
+	managed := ncftest.New()
+	managed.Add(ncf.LiveAlias{ID: 901, Name: "akamai-feed", Type: "BIG", IPVersion: "V4", AccountID: "A-EXAMPLE"}, "198.51.100.128/25")
+	createOnly := &ncf.File{Schema: ncf.DesiredSchemaID, AccountID: "A-EXAMPLE",
+		Aliases: []ncf.Alias{{Name: "block-new", Type: "SOURCE", IPVersion: "V4", Role: ncf.RoleDeny, Entries: entries("198.51.100.32/27")}}}
+	if got := findingCodes(plan(t, managed, createOnly, defaults).Findings); !slices.Equal(got, []string{"error account_unverified block-new"}) {
+		t.Errorf("only managed aliases: findings = %q", got)
+	}
+}

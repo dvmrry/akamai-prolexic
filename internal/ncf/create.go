@@ -32,8 +32,8 @@ import (
 // them so. Only an exact match is adopted.
 //
 // A create request carries no account, so whichever account the credentials
-// reach gets the alias, for good. The plan creates only when every live
-// alias the list shows is the file's account's.
+// reach gets the alias, for good. The plan creates only when every editable
+// alias the list shows is the file's account's (managed ones are Akamai's).
 func (c *Checker) newAlias(ctx context.Context, store Store, f *File, a Alias, all []LiveAlias, add func(Severity, string, string, string, string, ...any)) (l LiveAlias, isNew, ok bool, err error) {
 	var named []LiveAlias
 	accounts := map[string]bool{}
@@ -41,7 +41,9 @@ func (c *Checker) newAlias(ctx context.Context, store Store, f *File, a Alias, a
 		if strings.EqualFold(l.Name, a.Name) {
 			named = append(named, l)
 		}
-		if l.AccountID != "" {
+		// Only editable aliases say whose account this is: live lists the
+		// Akamai-managed ones under Akamai's own account.
+		if l.Editable && l.AccountID != "" {
 			accounts[l.AccountID] = true
 		}
 	}
