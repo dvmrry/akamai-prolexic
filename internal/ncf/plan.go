@@ -61,7 +61,7 @@ type AliasPlan struct {
 	// digest leaves it out: either way the alias ends up with the desired
 	// entries, verified. A retry with the reviewed plan must still apply
 	// after its own first attempt left a matching version.
-	Reuse string `json:"reuse" doc:"An inactive version that already holds exactly the desired entries (an earlier set, or a failed apply's version): apply activates it instead of creating one, since NCF refuses a version whose entries match an existing one's. Empty when apply creates a version. Not in the digest: apply decides it afresh."`
+	Reuse string `json:"reuse,omitempty" doc:"An inactive version that already holds exactly the desired entries (an earlier set, or a failed apply's version): apply activates it instead of creating one, since NCF refuses a version whose entries match an existing one's. Absent when apply creates a version. Not in the digest: apply decides it afresh."`
 
 	// desired is the full canonical entry list apply writes.
 	desired []string
@@ -258,16 +258,25 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 			checked = append(staticOwnSpace(f), own...)
 		}
 		c.liveChecks(side, full, &ap, checked, ownASNs, opts, add)
-		if ap.Changed() && ap.ActiveVersion != "" {
-			if ap.Reuse, err = reusable(ctx, store, ap, true); err != nil {
-				return nil, apperr.Wrap(apperr.KindOf(err), err, "look for a version of %s that already holds the desired entries", a.Name)
-			}
-		}
 		p.Aliases = append(p.Aliases, ap)
 	}
 	crossAliasMoves(p.Aliases, add)
 	if rules != nil {
 		undeclaredOwnSpace(all, rules, f.OwnSpace.Aliases, add)
+	}
+	// Only a plan apply would run needs to know how it would make each change:
+	// with errors, apply refuses whatever the version history holds, so it
+	// isn't read.
+	if !HasErrors(p.Findings) {
+		for i := range p.Aliases {
+			ap := &p.Aliases[i]
+			if !ap.Changed() || ap.ActiveVersion == "" {
+				continue
+			}
+			if ap.Reuse, err = reusable(ctx, store, *ap, false); err != nil {
+				return nil, apperr.Wrap(apperr.KindOf(err), err, "look for a version of %s that already holds the desired entries", ap.Name)
+			}
+		}
 	}
 
 	slices.SortFunc(p.Aliases, func(x, y AliasPlan) int { return cmpString(x.Name, y.Name) })
@@ -440,11 +449,18 @@ func withEntries(ctx context.Context, store Store, l LiveAlias) (LiveAlias, erro
 // reusable is an inactive version of ap's alias that already holds exactly
 // the desired entries, or "". NCF refuses to create such a version
 // (ErrDuplicateVersion), so apply activates it instead: a revert to an
-// earlier entry set, or a retry after a failed apply. byCount skips versions
-// whose listed entry count can't match, so a BIG alias's history isn't read
-// whole; after a refused create, apply looks again at every version, in case
-// a count (as stored, not normalised) hid the match.
-func reusable(ctx context.Context, store Store, ap AliasPlan, byCount bool) (string, error) {
+// earlier entry set, or a retry after a failed apply.
+//
+// A version listing fewer entries than the desired set can't hold it and
+// isn't read, so a BIG alias's history isn't read whole. The count is as
+// stored: normalising only merges entries, so a version listing more may
+// still match (one entry spelled twice) and is read.
+//
+// The plan treats a version it can't read as not reusable: an old version
+// mustn't stop a plan, and if it does match, NCF refuses the create and
+// apply looks again. That second look (strict) fails instead, since it would
+// otherwise report that no version matches when one couldn't be read.
+func reusable(ctx context.Context, store Store, ap AliasPlan, strict bool) (string, error) {
 	versions, err := store.ListVersions(ctx, ap.ID)
 	if err != nil {
 		return "", err
@@ -453,12 +469,15 @@ func reusable(ctx context.Context, store Store, ap AliasPlan, byCount bool) (str
 		if v.Active || v.Version == ap.ActiveVersion {
 			continue
 		}
-		if byCount && v.EntriesCount >= 0 && v.EntriesCount != len(ap.desired) {
+		if v.EntriesCount >= 0 && v.EntriesCount < len(ap.desired) {
 			continue
 		}
 		got, err := store.GetVersion(ctx, ap.ID, v.Version)
 		if err != nil {
-			return "", err
+			if strict || ctx.Err() != nil {
+				return "", err
+			}
+			continue
 		}
 		if SameEntries(got.Entries, ap.desired) {
 			return v.Version, nil

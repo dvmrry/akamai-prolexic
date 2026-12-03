@@ -477,8 +477,8 @@ func (c *Checker) createVerified(ctx context.Context, read, write Store, ap Alia
 	case err == nil:
 	case errors.Is(err, ErrDuplicateVersion):
 		// Refused, so nothing was created. The match appeared after the
-		// plan, or its listed count (as stored) hid it from the plan.
-		v, ferr := reusable(ctx, read, ap, false)
+		// plan, or the plan couldn't read it.
+		v, ferr := reusable(ctx, read, ap, true)
 		if ferr != nil {
 			return prepared{}, apperr.Wrap(apperr.KindOf(ferr), ferr, "create a version of %s: refused as a duplicate (%v), and looking for the version it duplicates failed", ap.Name, err)
 		}

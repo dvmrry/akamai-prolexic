@@ -2,6 +2,7 @@ package ncf_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -28,8 +29,13 @@ func TestPlanReusesAVersionThatHoldsTheDesiredEntries(t *testing.T) {
 
 func TestPlanCreatesWhenNoVersionMatches(t *testing.T) {
 	s := world()
-	if a := plan(t, s, desired("192.0.2.0/25"), defaults).Aliases[0]; a.Reuse != "" {
-		t.Errorf("reuse = %q, want none", a.Reuse)
+	p := plan(t, s, desired("192.0.2.0/25"), defaults)
+	if p.Aliases[0].Reuse != "" {
+		t.Errorf("reuse = %q, want none", p.Aliases[0].Reuse)
+	}
+	// Absent, not empty: a plan without it still matches the v0.1.1 schema.
+	if b, _ := json.Marshal(p.Aliases[0]); strings.Contains(string(b), `"reuse"`) {
+		t.Errorf("plan alias = %s; want no reuse key", b)
 	}
 }
 
@@ -42,9 +48,10 @@ func TestPlanReadsOnlyVersionsWhoseCountCanMatch(t *testing.T) {
 	before := s.Count("GetVersion")
 	p := plan(t, s, desired("192.0.2.0/24", "198.51.100.9"), defaults)
 	// Both aliases' active versions (block-v4 and the own-space alias), then
-	// V1 and V4 (two entries each); V2 and V3 can't match by count.
-	if got := s.Count("GetVersion") - before; p.Aliases[0].Reuse != "V4" || got != 4 {
-		t.Errorf("reuse = %q after %d version reads; want V4 after 4", p.Aliases[0].Reuse, got)
+	// V1 and V2 (two and three entries: three may be two spelled twice) and
+	// V4; V3 lists one entry, fewer than the two desired, so it can't match.
+	if got := s.Count("GetVersion") - before; p.Aliases[0].Reuse != "V4" || got != 5 {
+		t.Errorf("reuse = %q after %d version reads; want V4 after 5", p.Aliases[0].Reuse, got)
 	}
 }
 
@@ -130,17 +137,27 @@ func TestApplyRetryWithTheReviewedPlanReusesItsVersion(t *testing.T) {
 	}
 }
 
-// A matching version that the version list's count hides (stored with a
-// duplicate spelling) is found when NCF refuses the create.
-func TestApplyFindsTheDuplicateNCFNames(t *testing.T) {
+// A version stored with two spellings of one entry lists more entries than
+// the desired set holds. The plan must still show the reuse the reviewer is
+// approving, and verify must accept the end state: it is the same set.
+func TestReuseOfAVersionStoredWithDuplicateSpellings(t *testing.T) {
 	s := world()
 	v := s.AddVersion(101, "192.0.2.0/25", "198.51.100.9", "198.51.100.9/32")
-	res, err := apply(t, s, desired("192.0.2.0/25", "198.51.100.9"), nil)
+	f := desired("192.0.2.0/25", "198.51.100.9")
+	p := plan(t, s, f, defaults)
+	if p.Aliases[0].Reuse != v {
+		t.Errorf("plan reuse = %q, want %s: the reviewed plan must show what apply will do", p.Aliases[0].Reuse, v)
+	}
+	res, err := apply(t, s, f, func(o *ncf.ApplyOptions) { o.Reviewed = p })
 	if err != nil {
 		t.Fatal(err)
 	}
 	if a := res.Aliases[0]; a.Version != v || !a.Reused || a.Status != ncf.StatusDeployed {
 		t.Errorf("result = %+v; want %s reused", a, v)
+	}
+	vr, err := ncf.Verify(context.Background(), s, p)
+	if err != nil || !vr.Verified {
+		t.Errorf("verify = %+v, err = %v; the live set is the desired set", vr, err)
 	}
 }
 
@@ -236,5 +253,37 @@ func TestApplyReusedBIGVersionActivatesInPhaseTwo(t *testing.T) {
 	}
 	if live := s.Live(104); live.ActiveVersion != "V2" {
 		t.Errorf("active = %s, want V2 left as it was", live.ActiveVersion)
+	}
+}
+
+// Apply refuses a plan with errors whatever the history holds, so such a
+// plan reads none of it: an old version can't turn its findings into an
+// upstream error.
+func TestPlanWithErrorsReadsNoHistory(t *testing.T) {
+	s := world()
+	s.AddVersion(101, "192.0.2.0/25")
+	s.GetVersionErr = apperr.New(apperr.Upstream, "HTTP 500")
+	s.GetVersionFor = func(_ int64, v string) bool { return v == "V2" }
+	p := plan(t, s, desired("192.0.2.0/25", "203.0.113.0/24"), defaults) // own space: an error
+	if !ncf.HasErrors(p.Findings) || s.Count("ListVersions") != 0 || p.Aliases[0].Reuse != "" {
+		t.Errorf("findings %v, version lists %d, reuse %q", findingCodes(p.Findings), s.Count("ListVersions"), p.Aliases[0].Reuse)
+	}
+}
+
+// An old version the plan can't read is not reusable: it mustn't stop the
+// plan. If it does match, NCF refuses the create, and apply's second look,
+// which fails on an unreadable version, says so.
+func TestPlanSkipsAnUnreadableOldVersion(t *testing.T) {
+	s := world()
+	s.AddVersion(101, "192.0.2.0/25")
+	s.GetVersionErr = apperr.New(apperr.Upstream, "HTTP 500")
+	s.GetVersionFor = func(_ int64, v string) bool { return v == "V2" }
+	f := desired("192.0.2.0/25")
+	if p := plan(t, s, f, defaults); p.Aliases[0].Reuse != "" || ncf.HasErrors(p.Findings) {
+		t.Fatalf("reuse %q, findings %v", p.Aliases[0].Reuse, findingCodes(p.Findings))
+	}
+	_, err := apply(t, s, f, nil)
+	if err == nil || !strings.Contains(err.Error(), "refused as a duplicate") || !strings.Contains(err.Error(), "HTTP 500") || s.Count("Activate") != 0 {
+		t.Errorf("err = %v, calls %v", err, s.Calls)
 	}
 }
