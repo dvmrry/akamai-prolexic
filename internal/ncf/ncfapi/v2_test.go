@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -155,12 +156,14 @@ func TestV2CreateVersionIsInactiveAndDerivedFromTheToken(t *testing.T) {
 
 // Live NCF refuses a BIG version upload without sourceVersion (400
 // BAD_REQUEST, "Required request parameter 'sourceVersion' ... is not
-// present"), though the spec's form has no such field. Which it reads, a
-// form field or a query parameter, isn't known, so the upload sends both.
+// present"), though the spec's form has no such field. It reads the form and
+// the query alike, and joins a value sent in both (400 INVALID_FIELD,
+// "sourceVersion=V1,V1"), so the upload sends it once, as a form field.
+// The fake answers both refusals as live did (2026-12-03).
 func TestV2CreateBigVersionUploadsAFile(t *testing.T) {
 	s, f := newV2(t)
 	fields := map[string]string{}
-	var query string
+	var query []string
 	f.routes["POST /big-aliases/104/versions"] = func(w http.ResponseWriter, r *http.Request, body []byte) {
 		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil {
@@ -175,11 +178,19 @@ func TestV2CreateBigVersionUploadsAFile(t *testing.T) {
 			b, _ := io.ReadAll(p)
 			fields[p.FormName()] = string(b)
 		}
-		query = r.URL.Query().Get("sourceVersion")
-		if query == "" && fields["sourceVersion"] == "" {
-			// What live NCF answers (2026-12-03).
+		query = r.URL.Query()["sourceVersion"]
+		got := slices.Clone(query)
+		if v, ok := fields["sourceVersion"]; ok {
+			got = append(got, v)
+		}
+		switch {
+		case len(got) == 0:
 			w.WriteHeader(400)
 			w.Write([]byte(`{"errorCode":"BAD_REQUEST","message":"Required request parameter 'sourceVersion' for method parameter type String is not present"}`))
+			return
+		case len(got) > 1:
+			w.WriteHeader(400)
+			w.Write([]byte(`{"errorCode":"INVALID_FIELD","message":"Invalid field value sourceVersion=` + strings.Join(got, ",") + ` provided."}`))
 			return
 		}
 		w.WriteHeader(201)
@@ -191,7 +202,7 @@ func TestV2CreateBigVersionUploadsAFile(t *testing.T) {
 		t.Fatalf("v = %+v, err = %v", v, err)
 	}
 	if fields["aliasName"] != "block-big" || fields["ipVersion"] != "V4" || fields["file"] != "198.51.100.0/32\n198.51.100.1/32\n" ||
-		fields["sourceVersion"] != "V1" || query != "V1" {
+		fields["sourceVersion"] != "V1" || len(query) != 0 {
 		t.Errorf("fields = %q, query sourceVersion = %q", fields, query)
 	}
 }

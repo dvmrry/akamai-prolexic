@@ -184,10 +184,9 @@ func (s *V2) CreateVersion(ctx context.Context, alias ncf.LiveAlias, entries []s
 		}
 		// Live requires sourceVersion (400 "Required request parameter
 		// 'sourceVersion' ... is not present"), though the spec's form has no
-		// such field. Which it reads isn't known: the form and the query both
-		// carry it.
-		req = akamai.Request{Method: http.MethodPost, Path: v2Path + "/big-aliases/" + strconv.FormatInt(alias.ID, 10) + "/versions",
-			Query: url.Values{"sourceVersion": {alias.ActiveVersion}}, Body: body, ContentType: contentType}
+		// such field. It goes in the form, once: live reads the query too, and
+		// joins a value sent in both ("Invalid field value sourceVersion=V1,V1").
+		req = akamai.Request{Method: http.MethodPost, Path: v2Path + "/big-aliases/" + strconv.FormatInt(alias.ID, 10) + "/versions", Body: body, ContentType: contentType}
 	} else {
 		req = akamai.Request{Method: http.MethodPost, Path: s.aliasPath(alias.ID) + "/versions", JSON: struct {
 			Entries       []string `json:"entries"`
