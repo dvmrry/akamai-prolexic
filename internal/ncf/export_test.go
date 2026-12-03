@@ -87,10 +87,11 @@ func TestExportAdoptsDrift(t *testing.T) {
 	}
 }
 
-// An alias no deployed rule uses takes the fallback role.
+// A SOURCE or BIG alias no deployed rule uses takes the fallback role (a
+// DIPA alias is always a destination).
 func TestExportFallbackRole(t *testing.T) {
 	res, err := ncf.Export(context.Background(), world(), nil, ncf.ExportOptions{Role: ncf.RoleAllow})
-	if err != nil || !slices.Equal(names(res.File.Aliases), []string{"block-v4:allow", "protected-dst:allow"}) {
+	if err != nil || !slices.Equal(names(res.File.Aliases), []string{"block-v4:allow", "protected-dst:destination"}) {
 		t.Errorf("aliases = %v, err = %v", names(res.File.Aliases), err)
 	}
 }
@@ -115,5 +116,22 @@ func TestExportRefuses(t *testing.T) {
 		if apperr.KindOf(err) != tc.kind || err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v (kind %v)", name, err, apperr.KindOf(err))
 		}
+	}
+}
+
+// A DIPA alias lists destinations whatever references it, so an unreferenced
+// one exports as destination, not --role's deny or allow. It isn't declared
+// own space: only a deployed rule's destination is, or the alias's own
+// entries would vouch for themselves.
+func TestExportUnreferencedDIPAIsADestination(t *testing.T) {
+	res, err := ncf.Export(context.Background(), world(), nil, ncf.ExportOptions{Role: ncf.RoleDeny})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(res.File.Aliases); !slices.Equal(got, []string{"block-v4:deny", "protected-dst:destination"}) {
+		t.Errorf("aliases = %v", got)
+	}
+	if len(res.File.OwnSpace.Aliases) != 0 || len(res.OwnSpaceAdded) != 0 {
+		t.Errorf("own space = %v, added = %v; an unreferenced alias declares nothing", res.File.OwnSpace.Aliases, res.OwnSpaceAdded)
 	}
 }

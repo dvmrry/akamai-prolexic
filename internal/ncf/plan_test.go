@@ -19,6 +19,7 @@ import (
 func checker() *ncf.Checker {
 	c := ncf.NewChecker(time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC))
 	c.Bogons = slices.DeleteFunc(slices.Clone(c.Bogons), func(p netip.Prefix) bool { return slices.Contains(ncf.DocumentationRanges, p) })
+	c.ReservedASNs = slices.DeleteFunc(slices.Clone(c.ReservedASNs), func(r ncf.ASNRange) bool { return slices.Contains(ncf.DocumentationASNs, r) })
 	return c
 }
 
@@ -149,10 +150,14 @@ func TestPlanLiveFindings(t *testing.T) {
 			[]string{"error alias_missing block-v4"}},
 		{"renamed", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Name = "block-old" }, defaults,
 			[]string{"error alias_mismatch block-old"}},
-		{"retyped", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Type = "BIG" }, defaults,
+		{"retyped", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Type = "DIPA" }, defaults,
 			[]string{"error alias_mismatch block-v4"}},
 		{"managed", func(f *ncf.File, _ *ncftest.Store) {
-			f.Aliases[0] = ncf.Alias{Name: "akamai-threats", ID: 900, Type: "BIG", Role: ncf.RoleDeny}
+			var es []string // a BIG alias holds at least 51
+			for i := range 51 {
+				es = append(es, fmt.Sprintf("192.0.2.%d", i))
+			}
+			f.Aliases[0] = ncf.Alias{Name: "akamai-threats", ID: 900, Type: "BIG", Role: ncf.RoleDeny, Entries: entries(es...)}
 		}, defaults, []string{"error alias_not_editable akamai-threats"}},
 		{"family", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Entries = entries("2001:db8::/32") }, defaults,
 			[]string{"error address_family block-v4 2001:db8::/32"}},
@@ -161,9 +166,10 @@ func TestPlanLiveFindings(t *testing.T) {
 		}, defaults, []string{"error own_space block-v4 203.0.113.0/24"}},
 		{"own space analytics", func(f *ncf.File, _ *ncftest.Store) {},
 			ncf.PlanOptions{MaxRemovals: 10, LiveOwnSpace: live([]ncf.OwnSpacePrefix{{Prefix: netip.MustParsePrefix("198.51.100.0/24"), Source: "analytics example-a/DC-A"}}, nil)}, []string{"error own_space block-v4 198.51.100.7/32"}},
-		{"removal threshold", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Entries = nil },
+		// Both live entries go (an alias can't be emptied, so one comes in).
+		{"removal threshold", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Entries = entries("198.51.100.9") },
 			ncf.PlanOptions{MaxRemovals: 1, LiveOwnSpace: noLive}, []string{"error removal_threshold block-v4"}},
-		{"removal threshold lifted", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Entries = nil },
+		{"removal threshold lifted", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Entries = entries("198.51.100.9") },
 			ncf.PlanOptions{MaxRemovals: -1, LiveOwnSpace: noLive}, nil},
 		{"count limit", func(f *ncf.File, _ *ncftest.Store) {
 			var es []string
@@ -364,7 +370,7 @@ func TestPlanSaysWhatItCheckedAgainst(t *testing.T) {
 	f.OwnSpace.Prefixes = []string{"203.0.113.128/25"}
 	p := plan(t, s, f, ncf.PlanOptions{MaxRemovals: -1, LiveOwnSpace: live([]ncf.OwnSpacePrefix{{Prefix: netip.MustParsePrefix("198.51.100.128/25"), Source: "analytics example-a/site"}}, []ncf.OwnASN{{ASN: 64500, Source: "analytics example-a"}, {ASN: 64500, Source: "analytics example-b"}})})
 	got := fmt.Sprintf("%+v", p.Checks)
-	want := "{LiveChecksRan:true OwnSpace:[{Source:alias protected-dst Prefixes:1} {Source:analytics Prefixes:1} {Source:static Prefixes:1}] OwnASNs:1 DeployedRules:1}"
+	want := "{LiveChecksRan:true OwnSpace:[{Source:alias protected-dst Prefixes:1} {Source:analytics Prefixes:1} {Source:static Prefixes:1}] OwnASNs:1 DeployedRules:1 DeployedRulesRead:true}"
 	if got != want {
 		t.Errorf("checks = %s\nwant     %s", got, want)
 	}

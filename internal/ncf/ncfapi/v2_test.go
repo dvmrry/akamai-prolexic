@@ -3,6 +3,7 @@ package ncfapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -279,5 +280,47 @@ func TestV2EmptyingAnAliasSendsAnEmptyList(t *testing.T) {
 	}
 	if !strings.Contains(body, `"entries":[]`) {
 		t.Errorf("body = %s; null is not 'empty the alias'", body)
+	}
+}
+
+func TestV2ListVersionsReadsEntryCounts(t *testing.T) {
+	s, f := newV2(t)
+	f.json("GET /aliases/101/versions", `{"content":[{"version":"V2","entriesCount":0},{"version":"V1"}],"last":true}`)
+	vs, err := s.ListVersions(context.Background(), 101)
+	// A missing count is unknown (-1), not an empty version: the plan's
+	// count filter must not skip it.
+	if err != nil || len(vs) != 2 || vs[0].EntriesCount != 0 || vs[1].EntriesCount != -1 {
+		t.Errorf("versions = %+v, err = %v", vs, err)
+	}
+}
+
+// Live NCF answers a version whose entries match an existing one's with 409
+// DUPLICATE_ALIAS_VERSION; for SOURCE/DIPA and BIG alike, apply must see
+// ncf.ErrDuplicateVersion, and the error keeps its kind and upstream detail.
+func TestV2CreateDuplicateIsErrDuplicateVersion(t *testing.T) {
+	for _, typ := range []string{"SOURCE", "BIG"} {
+		s, f := newV2(t)
+		refuse := func(w http.ResponseWriter, _ *http.Request, _ []byte) {
+			w.WriteHeader(409)
+			w.Write([]byte(`{"errorCode":"DUPLICATE_ALIAS_VERSION","message":"Version=V2 of alias=101 exists with same set of entries"}`))
+		}
+		f.routes["POST /aliases/101/versions"] = refuse
+		f.routes["POST /big-aliases/101/versions"] = refuse
+		_, err := s.CreateVersion(context.Background(), ncf.LiveAlias{ID: 101, Name: "block-v4", Type: typ, IPVersion: "V4", ActiveVersion: "V3"}, []string{"192.0.2.0/25"}, "c")
+		if !errors.Is(err, ncf.ErrDuplicateVersion) || apperr.KindOf(err) != apperr.Validation || apperr.UpstreamOf(err).ErrorCode != "DUPLICATE_ALIAS_VERSION" {
+			t.Errorf("%s: err = %v", typ, err)
+		}
+	}
+}
+
+func TestV2CreateOtherConflictIsNotADuplicate(t *testing.T) {
+	s, f := newV2(t)
+	f.routes["POST /aliases/101/versions"] = func(w http.ResponseWriter, _ *http.Request, _ []byte) {
+		w.WriteHeader(409)
+		w.Write([]byte(`{"errorCode":"ALREADY_EXISTS","message":"conflict"}`))
+	}
+	_, err := s.CreateVersion(context.Background(), ncf.LiveAlias{ID: 101, Name: "block-v4", Type: "SOURCE", IPVersion: "V4", ActiveVersion: "V3"}, []string{"192.0.2.0/25"}, "c")
+	if err == nil || errors.Is(err, ncf.ErrDuplicateVersion) {
+		t.Errorf("err = %v", err)
 	}
 }

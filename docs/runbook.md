@@ -48,6 +48,7 @@ The credentials don't resolve, or the API refused them (401/403). Run `prolexic 
 | `HTTP 429` | Akamai rate-limited a request. Reads have already been retried; writes never are. Nothing was left half-applied unless the message also says `rolling back`. | Wait a few minutes and re-run `apply`. It re-uses any version it already created. If the message also says `rolling back`, some aliases stayed on their new version, and `apply` now reports that the plan digest moved: run `plan` again, which shows only what is left, review it, and apply that. |
 | `create a version of X: unknown whether it landed … check status before re-running` | A request failed, and `prolexic` couldn't prove the outcome. | Run `prolexic aliases versions --name X`. Re-run `apply`: it re-uses its own earlier version if there is one, and never creates a second. |
 | `doesn't hold the desired entries; it was left inactive` | Akamai stored a version with different entries from the ones sent. Nothing was activated. | Re-run `apply` once. If it repeats, raise it with Akamai support. |
+| `no longer holds the desired entries, or is active, so it can't be reused` | The plan chose an existing version holding exactly the desired entries (a revert, or a retry), and on re-reading it no longer did. Nothing was created or activated. | Re-run `plan`, review, and apply. If it repeats, raise it with Akamai support. |
 | `not rolled back; check each alias by hand` | Something failed, and putting an alias back also failed. **The one case that needs a person.** | For each alias named: `prolexic aliases versions --name X` shows which version is active. Re-activate the version listed as `from` in the apply output in Akamai Control Center (Network Cloud Firewall → aliases), or re-run `apply` to finish the change. Tell whoever owns the change. |
 | `activated on upload … re-activating … failed: fix it by hand` | A BIG alias went live as it uploaded (Akamai does that), verification then failed, and putting it back failed. | As above, for that alias. |
 
@@ -64,6 +65,19 @@ The desired file or the plan has errors. Nothing was written. The findings say w
 | `role_mismatch` | The file's `role` disagrees with how the deployed ACL uses the alias. Fix the file's role. `export` writes the right one. |
 | `not_canonical` | The file was hand-edited. Run `prolexic fmt --file desired.json` and review the diff. |
 | `invisible_character` | A field holds a character that doesn't show (a zero-width space, a bidi override), usually from a copy-paste. The message names the field and the code point. Retype the value. Zero-width joiners count too, so a reason can't hold a joined emoji (a family or a profession emoji) or text that needs U+200C: with the zero-width space they are the alphabet of hidden-text tricks. |
+| `control_character` | A field holds a line break or tab. Every field in the desired file is one line: a ticket with a line break could forge whatever a CI log shows after it. `add` and `remove` refuse such a `--ticket` or `--reason` outright. |
+| `dipa_not_own_space` | A protected-destination (DIPA) entry being added isn't inside any prefix prolexic knows to be the account's. One prefix must hold it whole: an aggregate of several of the account's prefixes counts as outside. Akamai would refuse it (`PREFIX_NOT_FOUND`). Check the address. If it really is the account's and Prolexic Analytics doesn't list it, add its prefix to `ownSpace.prefixes` in the same pull request. |
+| `dipa_own_space_static` (warning) | A DIPA entry being added is the account's only because `ownSpace.prefixes` says so: no live source shows it. Approving the plan confirms the account holds that prefix. Check that it does. |
+
+Akamai can refuse a write the same way: `NCF refused the request (HTTP …)` during `apply`. Nothing was written for that alias. Any alias apply had already activated was rolled back.
+
+| code | means |
+| --- | --- |
+| `PREFIX_NOT_FOUND` | A protected-destination (DIPA) entry isn't one of the account's prefixes. Remove it, or ask Akamai to add the prefix to the account. |
+| `INVALID_ASN` | An `ASN::` entry is reserved or unallocated. Check the number. |
+| `INVALID_ENTRIES_FOUND`, `INVALID_ENTRIES_COUNT` | Akamai rejected an entry, or the alias's entry count. The message says which. |
+| `EXCEEDS_ALIAS_LIMIT` | The account is at its limit for that alias type. |
+| `DUPLICATE_ALIAS_VERSION` | With `refused as a duplicate, but no inactive version holds the desired entries`: Akamai says a version with these entries exists, and `prolexic` can't find it in the version list. Run `prolexic aliases versions --name X` and compare; if a version does hold the entries, raise it with Akamai support. Otherwise apply reuses that version and you never see this. |
 
 ## Exit 7: drift
 

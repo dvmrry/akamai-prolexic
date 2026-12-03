@@ -15,13 +15,14 @@ import (
 	"github.com/dvmrry/akamai-prolexic/internal/ops"
 )
 
-// ncfEnv is env with a fixed date and the documentation ranges allowed,
-// since synthetic fixtures must use them.
+// ncfEnv is env with a fixed date and the documentation ranges and AS
+// numbers allowed, since synthetic fixtures must use them.
 func ncfEnv(env Env) Env {
 	env.Now = func() time.Time { return time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC) }
 	env.Bogons = slices.DeleteFunc(slices.Clone(ncf.Bogons), func(p netip.Prefix) bool {
 		return slices.Contains(ncf.DocumentationRanges, p)
 	})
+	env.ReservedASNs = slices.DeleteFunc(slices.Clone(ncf.ReservedASNs), func(r ncf.ASNRange) bool { return slices.Contains(ncf.DocumentationASNs, r) })
 	return env
 }
 
@@ -433,5 +434,61 @@ func TestPlanRefusesUnreadableLiveOwnASN(t *testing.T) {
 				t.Errorf("exit %d:\n%s%s", r.code, r.stdout, r.stderr)
 			}
 		})
+	}
+}
+
+// Live NCF refuses a version whose entries match an existing one's, so a
+// reverted change must re-activate the version that holds them: the plan
+// says so, and apply's only write is that activation.
+func TestRevertReactivatesThroughTheCLI(t *testing.T) {
+	api, ncfState := ncfAPIState(t)
+	p := writeDesired(t, desiredFixture)
+	env := ncfEnv(api.env())
+	read := env.Getenv
+	env.Getenv = func(k string) string { return read(strings.Replace(k, "AKAMAI_WRITE_", "AKAMAI_", 1)) }
+	saved := filepath.Join(t.TempDir(), "plan.json")
+	applyFile := func() result {
+		t.Helper()
+		if r := runCLI(t, env, "plan", "--file", p, "--out", saved); r.code != 0 && r.code != exitCode(apperr.Drift) {
+			t.Fatalf("plan exit = %d: %s%s", r.code, r.stdout, r.stderr)
+		}
+		return runCLI(t, env, "apply", "--file", p, "--plan", saved, "--interval", "1ms", "--timeout", "5s")
+	}
+
+	runCLI(t, ncfEnv(Env{}), "add", "--file", p, "block-v4", "198.51.100.9", "--ticket", "T", "--reason", "r")
+	if r := applyFile(); r.code != 0 {
+		t.Fatalf("apply exit = %d: %s%s", r.code, r.stdout, r.stderr)
+	}
+	runCLI(t, ncfEnv(Env{}), "remove", "--file", p, "block-v4", "198.51.100.9", "--ticket", "T")
+
+	r := runCLI(t, ncfEnv(api.env()), "plan", "--file", p, "--format", "text")
+	if !strings.Contains(r.stdout, "reactivates V1, which already holds exactly these entries") {
+		t.Errorf("plan text lacks the reactivation:\n%s", r.stdout)
+	}
+	callsBefore := len(api.calls)
+	r = applyFile()
+	if r.code != 0 {
+		t.Fatalf("apply exit = %d: %s%s", r.code, r.stdout, r.stderr)
+	}
+	doc := decode[ops.ApplyDoc](t, r.stdout, "prolexic.apply.v1")
+	if a := doc.Result.Aliases[0]; a.Version != "V1" || !a.Reused || a.Status != ncf.StatusDeployed {
+		t.Errorf("result = %+v", a)
+	}
+	if !strings.Contains(r.stderr, "prolexic: reusing block-v4 V1, which already holds the desired entries") {
+		t.Errorf("progress lacks the reuse:\n%s", r.stderr)
+	}
+	var writes []string
+	for _, c := range api.calls[callsBefore:] {
+		if c.Method != "GET" && !strings.Contains(c.Path, "prolexic-analytics") {
+			writes = append(writes, c.Method+" "+c.Path)
+		}
+	}
+	if want := []string{"PATCH /network-cloud-firewall/v2/aliases/101/versions/V1/activate"}; !slices.Equal(writes, want) {
+		t.Errorf("writes = %v, want %v", writes, want)
+	}
+	ncfState.mu.Lock()
+	defer ncfState.mu.Unlock()
+	if a := ncfState.aliases[0]; a.Active != 1 || len(a.Versions) != 2 {
+		t.Errorf("active V%d with %d versions; want V1 of 2", a.Active, len(a.Versions))
 	}
 }

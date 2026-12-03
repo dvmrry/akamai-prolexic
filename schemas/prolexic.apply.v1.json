@@ -115,6 +115,10 @@
                 },
                 "type": "array"
               },
+              "reuse": {
+                "description": "An inactive version that already holds exactly the desired entries (an earlier set, or a failed apply's version): apply activates it instead of creating one, since NCF refuses a version whose entries match an existing one's. Absent when apply creates a version. Not in the digest: apply decides it afresh.",
+                "type": "string"
+              },
               "role": {
                 "description": "The effective role: derived from the deployed rules when one references the alias, else the file's.",
                 "enum": [
@@ -164,8 +168,12 @@
           "additionalProperties": false,
           "properties": {
             "deployedRules": {
-              "description": "Deployed ACL rules read to derive alias sides; 0 when no alias in the file is used by one.",
+              "description": "Deployed ACL rules read to derive alias sides; see deployedRulesRead.",
               "type": "integer"
+            },
+            "deployedRulesRead": {
+              "description": "Whether the deployed ACL rules were read: only when some alias in the file is used by one. Absent means not read, not an empty ACL.",
+              "type": "boolean"
             },
             "liveChecksRan": {
               "description": "False when the offline checks failed, so the counts below are zero because nothing live was checked.",
@@ -386,6 +394,10 @@
                 },
                 "type": "array"
               },
+              "reused": {
+                "description": "The version already existed with exactly the desired entries (an earlier set, or a failed apply's version), so apply activated it instead of creating one. It keeps the comment it was created with.",
+                "type": "boolean"
+              },
               "status": {
                 "enum": [
                   "unchanged",
@@ -403,7 +415,7 @@
                 "type": "boolean"
               },
               "version": {
-                "description": "The version this apply created.",
+                "description": "The version this apply created, or reused.",
                 "type": "string"
               },
               "waitedForProduction": {

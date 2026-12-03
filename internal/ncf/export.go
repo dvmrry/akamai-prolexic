@@ -13,8 +13,9 @@ type ExportOptions struct {
 	// All also adds the editable live aliases the file doesn't name. A
 	// bootstrap takes every editable alias regardless.
 	All bool
-	// Role is the role of an alias no deployed rule references; deployed
-	// rules decide the rest. Deny or allow.
+	// Role is the role of a SOURCE or BIG alias no deployed rule references;
+	// deployed rules decide the rest, and a DIPA alias is a destination. Deny
+	// or allow.
 	Role Role
 }
 
@@ -69,9 +70,14 @@ func Export(ctx context.Context, store Store, existing *File, opts ExportOptions
 			break
 		}
 	}
+	// An alias no deployed rule references takes the fallback, except a DIPA
+	// alias: it lists destinations whatever uses it.
 	roleOf := func(l LiveAlias, fallback Role) Role {
 		if r, ok := DerivedRole(l.Name, l.ProdRules, rules); ok {
 			return r
+		}
+		if l.Type == "DIPA" {
+			return RoleDestination
 		}
 		return fallback
 	}
@@ -202,8 +208,11 @@ func Export(ctx context.Context, store Store, existing *File, opts ExportOptions
 	// A protected-destination alias a deployed rule uses as its destination
 	// is own space: declare it, so deny entries are checked against it. The
 	// file is reviewed, so this is a proposal like every other export change.
+	// An unreferenced one is a destination too, but declaring it would let its
+	// own entries vouch for themselves, so only the rules can.
 	for _, al := range aliases {
-		if al.Role == RoleDestination && al.Type == "DIPA" && !slices.Contains(f.OwnSpace.Aliases, al.Name) {
+		derived, ok := DerivedRole(al.Name, byID[al.ID].ProdRules, rules)
+		if ok && derived == RoleDestination && al.Type == "DIPA" && !slices.Contains(f.OwnSpace.Aliases, al.Name) {
 			f.OwnSpace.Aliases = append(f.OwnSpace.Aliases, al.Name)
 			res.OwnSpaceAdded = append(res.OwnSpaceAdded, al.Name)
 		}

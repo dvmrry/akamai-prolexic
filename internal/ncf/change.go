@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"github.com/dvmrry/akamai-prolexic/internal/textsafe"
 )
 
 // AddRequest adds entries, with their metadata, to one alias.
@@ -53,7 +54,7 @@ func (ch *Change) Blocked() bool {
 // isn't in canonical form was hand-edited, which blocks the change. Malformed
 // requests are errors; problems with the entries are findings.
 func (c *Checker) AddEntries(f *File, raw []byte, req AddRequest) (*Change, error) {
-	if err := required(req.Entries, "ticket", req.Ticket, "reason", req.Reason); err != nil {
+	if err := required(req.Entries, field{"ticket", req.Ticket}, field{"reason", req.Reason}); err != nil {
 		return nil, err
 	}
 	if req.Expires != "" {
@@ -96,7 +97,7 @@ func (c *Checker) AddEntries(f *File, raw []byte, req AddRequest) (*Change, erro
 // they are written (198.51.100.7 is 198.51.100.7/32). The removed entries
 // keep the metadata they had, for the record.
 func (c *Checker) RemoveEntries(f *File, raw []byte, req RemoveRequest) (*Change, error) {
-	if err := required(req.Entries, "ticket", req.Ticket); err != nil {
+	if err := required(req.Entries, field{"ticket", req.Ticket}); err != nil {
 		return nil, err
 	}
 	ch, alias, err := c.change(f, raw, req.Alias)
@@ -143,15 +144,23 @@ func (c *Checker) change(f *File, raw []byte, name string) (*Change, *Alias, err
 	return ch, &g.Aliases[i], nil
 }
 
-// required refuses a request with no entries or a blank required field,
-// given as name, value pairs.
-func required(entries []string, fields ...string) error {
+// field is a required request field: its name, for messages, and value.
+type field struct{ name, value string }
+
+// required refuses a request with no entries, or with a required field blank
+// or not one line of visible text.
+func required(entries []string, fields ...field) error {
 	if len(entries) == 0 {
 		return apperr.New(apperr.Usage, "no entries to change")
 	}
-	for i := 0; i < len(fields); i += 2 {
-		if strings.TrimSpace(fields[i+1]) == "" {
-			return apperr.New(apperr.Usage, "a %s is required", fields[i])
+	for _, f := range fields {
+		if strings.TrimSpace(f.value) == "" {
+			return apperr.New(apperr.Usage, "a %s is required", f.name)
+		}
+		// The ticket of a removal goes in its result, never the file, so
+		// validate can't see it: a line break could forge output after it.
+		if strings.ContainsFunc(f.value, func(r rune) bool { return r == '\n' || r == '\t' || textsafe.Invisible(r) }) {
+			return apperr.New(apperr.Usage, "the %s must be one line of visible text", f.name)
 		}
 	}
 	return nil

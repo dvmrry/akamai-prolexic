@@ -114,9 +114,10 @@ func UpstreamOf(err error) *UpstreamDetail {
 	return nil
 }
 
-// IsNotFound reports whether err is an upstream 404. Several reads treat that
-// as "nothing here" rather than a failure.
+// IsNotFound reports whether err is an upstream 404 still classified as not
+// found. Several reads treat that as "nothing here" rather than a failure; a
+// 404 that refuses the request (an NCF refusal code) is not.
 func IsNotFound(err error) bool {
 	u := UpstreamOf(err)
-	return u != nil && u.Status == http.StatusNotFound
+	return u != nil && u.Status == http.StatusNotFound && KindOf(err) == NotFound
 }

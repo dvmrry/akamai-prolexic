@@ -2,6 +2,7 @@ package ncf
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 )
@@ -37,9 +38,19 @@ type AliasVersion struct {
 	Active  bool   // the alias's active version
 	Comment string // the version's note (apply writes "prolexic apply <digest>")
 	Source  string // the version it was derived from
+	// EntriesCount is how many entries the version list says the version
+	// holds, as stored (not normalised); -1 when it doesn't say. Only
+	// ListVersions sets it.
+	EntriesCount int
 	// Entries is nil unless fetched with GetVersion.
 	Entries []string
 }
+
+// ErrDuplicateVersion is the refusal of a version whose entries match an
+// existing version's, active or not: live NCF answers 409
+// DUPLICATE_ALIAS_VERSION and creates nothing. Apply then activates that
+// version instead.
+var ErrDuplicateVersion = errors.New("NCF refuses a version whose entries match an existing version's")
 
 // Deployment is the account's ACL deployment state.
 type Deployment struct {
@@ -98,7 +109,9 @@ type Limit struct {
 //     inactive version; a BIG alias takes a multipart upload, which may
 //     activate on arrival, and the returned Active says so. It is never
 //     retried: on an ambiguous failure the caller lists versions to prove
-//     the outcome.
+//     the outcome. Entries matching an existing version's (active or not)
+//     are refused with an error that errors.Is ErrDuplicateVersion, and
+//     nothing is created.
 //   - Activate makes version the alias's active version; production follows
 //     after a deployment window (ProdVersion).
 //   - A method the API can't serve returns an apperr.NotFound error that says

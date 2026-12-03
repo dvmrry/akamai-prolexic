@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"slices"
 	"testing"
 
 	"github.com/dvmrry/akamai-prolexic/internal/apperr"
@@ -180,6 +181,12 @@ func FuzzPlanDiff(f *testing.F) {
 		s := world()
 		s.ActivateNow(101, live...)
 		p := plan(t, s, desired(want...), ncf.PlanOptions{MaxRemovals: -1, LiveOwnSpace: noLive})
+		if len(want) == 0 { // an alias can't be emptied
+			if got := findingCodes(p.Findings); !slices.Equal(got, []string{"error count_limit block-v4"}) {
+				t.Fatalf("emptied: findings = %q", got)
+			}
+			return
+		}
 		if len(p.Aliases) != 1 {
 			t.Fatalf("plan = %+v", p)
 		}

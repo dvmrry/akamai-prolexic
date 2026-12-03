@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -31,10 +32,11 @@ type Plan struct {
 // Checks summarises the live checks' inputs. It stays zero when the
 // offline checks fail, since the live checks then don't run.
 type Checks struct {
-	LiveChecksRan bool          `json:"liveChecksRan" doc:"False when the offline checks failed, so the counts below are zero because nothing live was checked."`
-	OwnSpace      []CheckSource `json:"ownSpace" doc:"Each own-space source and how many prefixes it gave, sorted by source."`
-	OwnASNs       int           `json:"ownASNs" doc:"Own AS numbers that ASN:: entries were checked against."`
-	DeployedRules int           `json:"deployedRules" doc:"Deployed ACL rules read to derive alias sides; 0 when no alias in the file is used by one."`
+	LiveChecksRan     bool          `json:"liveChecksRan" doc:"False when the offline checks failed, so the counts below are zero because nothing live was checked."`
+	OwnSpace          []CheckSource `json:"ownSpace" doc:"Each own-space source and how many prefixes it gave, sorted by source."`
+	OwnASNs           int           `json:"ownASNs" doc:"Own AS numbers that ASN:: entries were checked against."`
+	DeployedRules     int           `json:"deployedRules" doc:"Deployed ACL rules read to derive alias sides; see deployedRulesRead."`
+	DeployedRulesRead bool          `json:"deployedRulesRead,omitempty" doc:"Whether the deployed ACL rules were read: only when some alias in the file is used by one. Absent means not read, not an empty ACL."`
 }
 
 // CheckSource is one own-space source: "static", "alias <name>" or "analytics".
@@ -57,6 +59,11 @@ type AliasPlan struct {
 	Remove        []Entry `json:"remove"`
 	Unchanged     int     `json:"unchanged"`
 	DesiredHash   string  `json:"desiredHash" doc:"sha256 over the alias's expected entries after apply (canonical, sorted): verify compares live with it."`
+	// Reuse is how apply makes the change, not what it changes, so the
+	// digest leaves it out: either way the alias ends up with the desired
+	// entries, verified. A retry with the reviewed plan must still apply
+	// after its own first attempt left a matching version.
+	Reuse string `json:"reuse,omitempty" doc:"An inactive version that already holds exactly the desired entries (an earlier set, or a failed apply's version): apply activates it instead of creating one, since NCF refuses a version whose entries match an existing one's. Absent when apply creates a version. Not in the digest: apply decides it afresh."`
 
 	// desired is the full canonical entry list apply writes.
 	desired []string
@@ -88,13 +95,6 @@ const DefaultMaxRemovals = 10
 // Source-side types only, per techdocs: SOURCE and BIG; DIPA holds
 // destination IPs.
 var geoASNTypes = []string{"SOURCE", "BIG"}
-
-// countLimits are the entry-count bounds per alias type.
-var countLimits = map[string][2]int{
-	"SOURCE": {0, 50},
-	"DIPA":   {0, 50},
-	"BIG":    {51, 19999},
-}
 
 // MakePlan validates f offline, then against live. If the offline checks
 // fail, it returns without contacting the API. An error return means the
@@ -152,9 +152,23 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 		live.Prefixes[i].Prefix = unmapPrefix(o.Prefix)
 	}
 
-	own, err := c.ownSpace(ctx, store, f, byName, dupNames, live.Prefixes, add)
+	aliasLive, aliasDesired, err := c.ownSpace(ctx, store, f, byName, dupNames, add)
 	if err != nil {
 		return nil, err
+	}
+	// Deny entries are checked against everything that is or is about to be
+	// own space. A DIPA entry is checked against the account as it stands:
+	// what the file is about to add can't vouch for itself.
+	own := slices.Concat(aliasLive, aliasDesired, live.Prefixes)
+	account := slices.Concat(live.Prefixes, aliasLive)
+	// Without Analytics' protected prefixes the account is only partly known,
+	// so a DIPA entry outside what is known is a warning, not an error.
+	unknown := ""
+	switch {
+	case opts.SkipLiveOwnSpace:
+		unknown = "Prolexic Analytics was skipped"
+	case len(live.Prefixes) == 0:
+		unknown = "Prolexic Analytics reported no protected prefixes"
 	}
 	p.Checks.OwnSpace = summariseOwnSpace(staticOwnSpace(f), own)
 	ownASNs := map[uint32]string{}
@@ -176,6 +190,7 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 			}
 			rules = RulesByIndex(deployed)
 			p.Checks.DeployedRules = len(deployed)
+			p.Checks.DeployedRulesRead = true
 			break
 		}
 	}
@@ -236,6 +251,9 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 		if !ok {
 			continue
 		}
+		if a.Type == "DIPA" {
+			accountChecks(a.Name, ap.Add, account, staticOwnSpace(f), full.Entries, unknown, add)
+		}
 		ap.RoleSource = roleSource
 		// The side the own-space checks run on. Only a verified derivation
 		// relaxes them (invariant 5): an alias no deployed rule uses is
@@ -258,6 +276,20 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 	crossAliasMoves(p.Aliases, add)
 	if rules != nil {
 		undeclaredOwnSpace(all, rules, f.OwnSpace.Aliases, add)
+	}
+	// Only a plan apply would run needs to know how it would make each change:
+	// with errors, apply refuses whatever the version history holds, so it
+	// isn't read.
+	if !HasErrors(p.Findings) {
+		for i := range p.Aliases {
+			ap := &p.Aliases[i]
+			if !ap.Changed() || ap.ActiveVersion == "" {
+				continue
+			}
+			if ap.Reuse, err = reusable(ctx, store, *ap, false); err != nil {
+				return nil, apperr.Wrap(apperr.KindOf(err), err, "look for a version of %s that already holds the desired entries", ap.Name)
+			}
+		}
 	}
 
 	slices.SortFunc(p.Aliases, func(x, y AliasPlan) int { return cmpString(x.Name, y.Name) })
@@ -341,21 +373,15 @@ func (c *Checker) liveChecks(a Alias, l LiveAlias, ap *AliasPlan, own []OwnSpace
 		}
 	}
 
-	if lim, ok := countLimits[l.Type]; ok {
-		if n := len(a.Entries); n < lim[0] || n > lim[1] {
-			add(Error, "count_limit", a.Name, "", "%s aliases hold %d–%d entries; this one would hold %d", l.Type, lim[0], lim[1], n)
-		}
-	}
-
 	if opts.MaxRemovals >= 0 && len(ap.Remove) > opts.MaxRemovals {
 		add(Error, "removal_threshold", a.Name, "", "would remove %d entries, more than the removal limit of %d; raise the limit to allow it", len(ap.Remove), opts.MaxRemovals)
 	}
 }
 
-// ownSpace gathers the live own-space prefixes: the own-space aliases'
-// entries and the extra source. The static list is checked offline.
-func (c *Checker) ownSpace(ctx context.Context, store Store, f *File, byName map[string]LiveAlias, dupNames map[string]bool, extra []OwnSpacePrefix, add func(Severity, string, string, string, string, ...any)) ([]OwnSpacePrefix, error) {
-	var out []OwnSpacePrefix
+// ownSpace reads the own-space aliases: their live entries, and the entries
+// the file is about to give them (desired). The static list is checked
+// offline, and Analytics is read apart.
+func (c *Checker) ownSpace(ctx context.Context, store Store, f *File, byName map[string]LiveAlias, dupNames map[string]bool, add func(Severity, string, string, string, string, ...any)) (out, desired []OwnSpacePrefix, err error) {
 	for _, name := range f.OwnSpace.Aliases {
 		if dupNames[name] {
 			// Own space is named, so it must name one alias: picking one could
@@ -380,7 +406,7 @@ func (c *Checker) ownSpace(ctx context.Context, store Store, f *File, byName map
 		}
 		full, err := withEntries(ctx, store, l)
 		if err != nil {
-			return nil, apperr.Wrap(apperr.KindOf(err), err, "get own-space alias %s", name)
+			return nil, nil, apperr.Wrap(apperr.KindOf(err), err, "get own-space alias %s", name)
 		}
 		if len(full.Entries) == 0 {
 			// An own-space alias names what we protect; empty, it protects
@@ -404,12 +430,12 @@ func (c *Checker) ownSpace(ctx context.Context, store Store, f *File, byName map
 		if i := slices.IndexFunc(f.Aliases, func(a Alias) bool { return a.Name == name }); i >= 0 {
 			for _, e := range f.Aliases[i].Entries {
 				if v, err := ParseAuthored(e.CIDR); err == nil && v.Kind() == KindPrefix {
-					out = append(out, OwnSpacePrefix{v.Prefix(), "alias " + name + " (desired)"})
+					desired = append(desired, OwnSpacePrefix{v.Prefix(), "alias " + name + " (desired)"})
 				}
 			}
 		}
 	}
-	return append(out, extra...), nil
+	return out, desired, nil
 }
 
 // withEntries reads a listed alias's entries from its active version by id:
@@ -425,6 +451,48 @@ func withEntries(ctx context.Context, store Store, l LiveAlias) (LiveAlias, erro
 	}
 	l.Entries = v.Entries
 	return l, nil
+}
+
+// reusable is an inactive version of ap's alias that already holds exactly
+// the desired entries, or "". NCF refuses to create such a version
+// (ErrDuplicateVersion), so apply activates it instead: a revert to an
+// earlier entry set, or a retry after a failed apply.
+//
+// The plan doesn't read a version listing fewer entries than the desired set:
+// it can't hold them. The count is as stored, and normalising only merges
+// entries, so a version listing more may still match (one entry spelled
+// twice) and is read. That spares a BIG alias's smaller versions, not its
+// larger ones: a removal reads every older version that listed more.
+//
+// The plan treats a version it can't read as not reusable: an old version
+// mustn't stop a plan, and if it does match, NCF refuses the create and
+// apply looks again. That second look (strict) reads every version, whatever
+// its listed count (a wrong count must not hide the version NCF says exists),
+// and fails on one it can't read rather than report that none matches.
+func reusable(ctx context.Context, store Store, ap AliasPlan, strict bool) (string, error) {
+	versions, err := store.ListVersions(ctx, ap.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, v := range versions {
+		if v.Active || v.Version == ap.ActiveVersion {
+			continue
+		}
+		if !strict && v.EntriesCount >= 0 && v.EntriesCount < len(ap.desired) {
+			continue
+		}
+		got, err := store.GetVersion(ctx, ap.ID, v.Version)
+		if err != nil {
+			if strict || ctx.Err() != nil {
+				return "", err
+			}
+			continue
+		}
+		if SameEntries(got.Entries, ap.desired) {
+			return v.Version, nil
+		}
+	}
+	return "", nil
 }
 
 // summariseOwnSpace counts own-space prefixes per source; Analytics sources
@@ -645,4 +713,50 @@ func (o PlanOptions) settings() PlanSettings {
 // jsonSettings names s's fields as the plan document does.
 func jsonSettings(s PlanSettings) string {
 	return fmt.Sprintf("maxRemovals %d, skipLiveOwnSpace %t", s.MaxRemovals, s.SkipLiveOwnSpace)
+}
+
+// accountChecks refuses an entry a protected-destination (DIPA) alias is
+// about to gain that no prefix of the account contains: live NCF refuses it
+// (PREFIX_NOT_FOUND) only once apply has started writing. The account's
+// prefixes, as far as live sources show them, are account: Prolexic
+// Analytics' protected prefixes and the own-space aliases' live entries. The
+// alias's own live entries count too: NCF accepted them. The static list
+// (ownSpace.prefixes) vouches as well, but only the reviewed file says so,
+// so an entry only it holds is a warning the reviewer reads. Entries already
+// live aren't checked, and nothing the file is about to add vouches, so a
+// change can't approve itself. When unknown says why the account is only
+// partly known (Analytics skipped, or reporting nothing), a miss is a
+// warning.
+func accountChecks(name string, added []Entry, account, static []OwnSpacePrefix, liveEntries []string, unknown string, add func(Severity, string, string, string, string, ...any)) {
+	// inside: p lies wholly in o. Overlapping isn't enough: an entry wider
+	// than the account's prefix covers addresses that aren't the account's.
+	inside := func(p, o netip.Prefix) bool { return o.Bits() <= p.Bits() && o.Contains(p.Addr()) }
+	var own []netip.Prefix
+	for _, s := range liveEntries {
+		if v, err := ParseLive(s); err == nil && v.Kind() == KindPrefix {
+			own = append(own, v.Prefix())
+		}
+	}
+	for _, e := range added {
+		v, err := ParseLive(e.CIDR)
+		if err != nil || v.Kind() != KindPrefix {
+			continue // the entry checks report it
+		}
+		p := v.Prefix()
+		if slices.ContainsFunc(account, func(o OwnSpacePrefix) bool { return inside(p, o.Prefix) }) ||
+			slices.ContainsFunc(own, func(o netip.Prefix) bool { return inside(p, o) }) {
+			continue
+		}
+		if i := slices.IndexFunc(static, func(o OwnSpacePrefix) bool { return inside(p, o.Prefix) }); i >= 0 {
+			// Only the file says the account holds it: the reviewer approving
+			// the change is the check, so say so where they read.
+			add(Warning, "dipa_own_space_static", name, e.CIDR, "%s is the account's only by ownSpace.prefixes (%s); no live source shows it, so approving this confirms the account holds that prefix", e.CIDR, static[i].Prefix)
+			continue
+		}
+		if unknown != "" {
+			add(Warning, "dipa_own_space_unchecked", name, e.CIDR, "%s is in no prefix prolexic knows to be the account's, and %s, so it wasn't checked against them; NCF refuses an entry outside the account (PREFIX_NOT_FOUND)", e.CIDR, unknown)
+			continue
+		}
+		add(Error, "dipa_not_own_space", name, e.CIDR, "%s is in none of the account's prefixes (Prolexic Analytics protected prefixes, the own-space aliases' live entries, this alias's live entries, ownSpace.prefixes), so NCF would refuse it (PREFIX_NOT_FOUND); if the prefix is the account's, add it to ownSpace.prefixes (one prefix must hold it whole: an aggregate of several of the account's prefixes needs its own)", e.CIDR)
+	}
 }

@@ -50,7 +50,7 @@ const (
 	StatusUnchanged Status = "unchanged" // nothing to do
 	StatusSkipped   Status = "skipped"   // not reached: an earlier step failed
 	StatusFailed    Status = "failed"
-	StatusCreated   Status = "created"  // version created and verified, not active
+	StatusCreated   Status = "created"  // version created (or reused) and verified, not active
 	StatusActive    Status = "active"   // activated; final for an alias no deployed rule uses
 	StatusDeployed  Status = "deployed" // production carries it, no failed rules
 	// StatusRolledBack: activated on upload, then the version it replaced
@@ -68,14 +68,17 @@ type ApplyResult struct {
 
 // AliasApply is one alias's outcome.
 type AliasApply struct {
-	Name        string  `json:"name"`
-	ID          int64   `json:"id"`
-	Status      Status  `json:"status" enum:"unchanged,skipped,failed,created,active,deployed,rolled_back"`
-	FromVersion string  `json:"fromVersion"`
-	Version     string  `json:"version,omitempty" doc:"The version this apply created."`
-	Add         []Entry `json:"add"`
-	Remove      []Entry `json:"remove"`
-	Error       string  `json:"error,omitempty"`
+	Name        string `json:"name"`
+	ID          int64  `json:"id"`
+	Status      Status `json:"status" enum:"unchanged,skipped,failed,created,active,deployed,rolled_back"`
+	FromVersion string `json:"fromVersion"`
+	Version     string `json:"version,omitempty" doc:"The version this apply created, or reused."`
+	// Reused: the version already held the desired entries, so apply
+	// activated it instead of creating one.
+	Reused bool    `json:"reused,omitempty" doc:"The version already existed with exactly the desired entries (an earlier set, or a failed apply's version), so apply activated it instead of creating one. It keeps the comment it was created with."`
+	Add    []Entry `json:"add"`
+	Remove []Entry `json:"remove"`
+	Error  string  `json:"error,omitempty"`
 	// WaitedForProduction is set on an unchanged alias whose production
 	// lagged its active version (activated earlier or by someone else), which
 	// apply waited on without writing it.
@@ -219,8 +222,9 @@ func (r *applyRun) failAndRollBack(ctx context.Context, i int, err error) error 
 // saw go live on upload.
 func (r *applyRun) create(ctx context.Context) error {
 	for _, i := range r.todo {
-		v, active, err := r.c.createVerified(ctx, r.read, r.write, r.plan.Aliases[i], r.comment)
-		r.res.Aliases[i].Version = v
+		made, err := r.c.createVerified(ctx, r.read, r.write, r.plan.Aliases[i], r.comment)
+		v := made.version
+		r.res.Aliases[i].Version, r.res.Aliases[i].Reused = v, made.reused
 		if err != nil {
 			err = r.failAndRollBack(ctx, i, err)
 			var rb *rolledBack
@@ -230,7 +234,11 @@ func (r *applyRun) create(ctx context.Context) error {
 			return err
 		}
 		r.res.Aliases[i].Status = StatusCreated
-		if active {
+		if made.reused {
+			r.progress("reused", i, "reusing %s %s, which already holds the desired entries", r.res.Aliases[i].Name, v)
+			continue
+		}
+		if made.active {
 			r.res.Aliases[i].Status = StatusActive
 			r.res.Aliases[i].ActivatedAt = r.stamp()
 			r.progress("activated", i, "created and verified %s %s; a BIG upload activates on arrival", r.res.Aliases[i].Name, v)
@@ -432,62 +440,80 @@ func (r *applyRun) timeoutError(ctx context.Context, target map[int]string, prod
 	}
 }
 
-// createVerified creates ap's version and proves it holds exactly the
-// desired entries. It reports whether the API activated the version on
-// creation (a BIG upload may); such a version that fails verification is
-// rolled back by re-activating the version it replaced.
-func (c *Checker) createVerified(ctx context.Context, read, write Store, ap AliasPlan, comment string) (string, bool, error) {
+// prepared is the version phase 1 readied for an alias: created by this
+// apply (active if the API activated it on arrival), or reused.
+type prepared struct {
+	version string
+	active  bool // the API activated it on creation (a BIG upload)
+	reused  bool // it already held the desired entries; nothing was created
+}
+
+// createVerified readies ap's version and proves it holds exactly the
+// desired entries (invariants 2 and 4). An existing inactive version that
+// holds them is reused, never created again: the plan names it (ap.Reuse),
+// or NCF refuses the create as a duplicate and the version list shows it.
+// A BIG upload may activate on creation; such a version that fails
+// verification is rolled back by re-activating the version it replaced.
+func (c *Checker) createVerified(ctx context.Context, read, write Store, ap AliasPlan, comment string) (prepared, error) {
 	// The list row is enough to create a version: the current entries aren't
 	// needed (a BIG alias's would be thousands).
 	cur, err := listed(ctx, read, ap.ID)
 	if err != nil {
-		return "", false, apperr.Wrap(apperr.KindOf(err), err, "re-read %s", ap.Name)
+		return prepared{}, apperr.Wrap(apperr.KindOf(err), err, "re-read %s", ap.Name)
 	}
 	if cur.ActiveVersion != ap.ActiveVersion {
-		return "", false, apperr.New(apperr.Conflict, "%s changed since the plan (activeVersion %q, now %q); re-plan", ap.Name, ap.ActiveVersion, cur.ActiveVersion)
+		return prepared{}, apperr.New(apperr.Conflict, "%s changed since the plan (activeVersion %q, now %q); re-plan", ap.Name, ap.ActiveVersion, cur.ActiveVersion)
+	}
+	if ap.Reuse != "" {
+		return reuse(ctx, read, ap, ap.Reuse)
 	}
 	before, err := read.ListVersions(ctx, ap.ID)
 	if err != nil {
-		return "", false, apperr.Wrap(apperr.KindOf(err), err, "list versions of %s", ap.Name)
-	}
-
-	// A retry of this same reviewed apply re-uses the inactive version an
-	// earlier attempt created (same digest comment, same source version)
-	// instead of creating another. Its entries are verified like a new one.
-	for _, old := range before {
-		if old.Active || old.Comment != comment || old.Source != ap.ActiveVersion {
-			continue
-		}
-		if got, err := read.GetVersion(ctx, ap.ID, old.Version); err == nil && SameEntries(got.Entries, ap.desired) {
-			return old.Version, false, nil
-		}
+		return prepared{}, apperr.Wrap(apperr.KindOf(err), err, "list versions of %s", ap.Name)
 	}
 
 	created, err := write.CreateVersion(ctx, cur, ap.desired, comment)
-	if err != nil {
-		if !ambiguous(err) {
-			return "", false, apperr.Wrap(apperr.KindOf(err), err, "create a version of %s", ap.Name)
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrDuplicateVersion):
+		// Refused, so nothing was created. The match appeared after the
+		// plan, or the plan couldn't read it.
+		v, ferr := reusable(ctx, read, ap, true)
+		if ferr != nil {
+			return prepared{}, apperr.Wrap(apperr.KindOf(ferr), ferr, "create a version of %s: refused as a duplicate (%v), and looking for the version it duplicates failed", ap.Name, err)
 		}
+		if v == "" {
+			// The version it duplicates may be one another writer activated
+			// since the token check: that is a conflict, not a refusal.
+			if now, aerr := activeVersion(ctx, read, ap.ID); aerr == nil && now != ap.ActiveVersion {
+				return prepared{}, apperr.New(apperr.Conflict, "%s changed during this apply (activeVersion %q, now %q): another writer activated these entries; re-plan", ap.Name, ap.ActiveVersion, now)
+			}
+			return prepared{}, apperr.Wrap(apperr.KindOf(err), err, "create a version of %s: refused as a duplicate, but no inactive version holds the desired entries", ap.Name)
+		}
+		return reuse(ctx, read, ap, v)
+	case !ambiguous(err):
+		return prepared{}, apperr.Wrap(apperr.KindOf(err), err, "create a version of %s", ap.Name)
+	default:
 		// Prove the outcome from the version list; never re-send.
 		created, err = landed(context.WithoutCancel(ctx), read, ap, before, comment, err)
 		if err != nil {
-			return "", false, err
+			return prepared{}, err
 		}
 	}
 	v := created.Version
 
 	got, err := read.GetVersion(ctx, ap.ID, v)
 	if err == nil && SameEntries(got.Entries, ap.desired) {
-		return v, created.Active || got.Active, nil
+		return prepared{version: v, active: created.Active || got.Active}, nil
 	}
 	// A BIG upload may go live on arrival; when that can't be confirmed either
 	// way, treat it as live, so a failure puts the replaced version back.
 	live := created.Active || (err == nil && got.Active) || (err != nil && ap.Type == "BIG")
 	if !live {
 		if err != nil {
-			return v, false, apperr.Wrap(apperr.KindOf(err), err, "re-read %s version %s; it was left inactive", ap.Name, v)
+			return prepared{version: v}, apperr.Wrap(apperr.KindOf(err), err, "re-read %s version %s; it was left inactive", ap.Name, v)
 		}
-		return v, false, apperr.New(apperr.Upstream, "%s version %s doesn't hold the desired entries; it was left inactive", ap.Name, v)
+		return prepared{version: v}, apperr.New(apperr.Upstream, "%s version %s doesn't hold the desired entries; it was left inactive", ap.Name, v)
 	}
 	// Live on creation and unverified (wrong, or unreadable): put back what
 	// was live.
@@ -496,9 +522,23 @@ func (c *Checker) createVerified(ctx context.Context, read, write Store, ap Alia
 		why = fmt.Sprintf("couldn't be re-read to verify (%v)", err)
 	}
 	if rerr := write.Activate(context.WithoutCancel(ctx), ap.ID, ap.ActiveVersion); rerr != nil {
-		return v, true, apperr.New(apperr.Upstream, "%s version %s was activated on upload and %s, and re-activating %s failed (%v): fix it by hand", ap.Name, v, why, ap.ActiveVersion, rerr)
+		return prepared{version: v, active: true}, apperr.New(apperr.Upstream, "%s version %s was activated on upload and %s, and re-activating %s failed (%v): fix it by hand", ap.Name, v, why, ap.ActiveVersion, rerr)
 	}
-	return v, false, &rolledBack{apperr.New(apperr.Upstream, "%s version %s was activated on upload and %s; %s was re-activated", ap.Name, v, why, ap.ActiveVersion)}
+	return prepared{version: v}, &rolledBack{apperr.New(apperr.Upstream, "%s version %s was activated on upload and %s; %s was re-activated", ap.Name, v, why, ap.ActiveVersion)}
+}
+
+// reuse readies an existing inactive version for activation, after reading
+// it again: it must still hold exactly the desired entries. It creates
+// nothing, whoever made the version and whatever its comment says.
+func reuse(ctx context.Context, read Store, ap AliasPlan, v string) (prepared, error) {
+	got, err := read.GetVersion(ctx, ap.ID, v)
+	if err != nil {
+		return prepared{}, apperr.Wrap(apperr.KindOf(err), err, "re-read %s version %s to reuse it", ap.Name, v)
+	}
+	if got.Active || !SameEntries(got.Entries, ap.desired) {
+		return prepared{}, apperr.New(apperr.Upstream, "%s version %s no longer holds the desired entries, or is active, so it can't be reused; nothing was created; re-plan", ap.Name, v)
+	}
+	return prepared{version: v, reused: true}, nil
 }
 
 // lagging names the targeted aliases production hasn't caught up with,
@@ -657,7 +697,7 @@ func (r *applyRun) stamp() string { return r.opts.Now().UTC().Format(time.RFC333
 
 // Progress is one step of an apply, for a front to show while it runs.
 type Progress struct {
-	Step    string // created, activated, waiting, in_production, settling
+	Step    string // created, reused, activated, waiting, in_production, settling
 	Alias   string // empty for steps about every alias
 	Message string // the step in words
 }

@@ -17,7 +17,7 @@ type AliasVerify struct {
 	ProdVersion   string   `json:"prodVersion" doc:"Empty when no deployed rule uses the alias: nothing to carry."`
 	Missing       []string `json:"missing" doc:"Entries the plan adds that aren't live."`
 	StillLive     []string `json:"stillLive" doc:"Entries the plan removes that are still live."`
-	Live          int      `json:"live" doc:"Live entry count."`
+	Live          int      `json:"live" doc:"Live entry count, after normalisation: two spellings of one entry count once."`
 	Want          int      `json:"want" doc:"Expected count: the plan's unchanged entries plus its additions."`
 	ProductionLag bool     `json:"productionLag" doc:"Production doesn't carry the active version yet."`
 	SameSet       bool     `json:"sameSet" doc:"The live entries hash to the plan's desiredHash: exactly the expected set."`
@@ -104,6 +104,7 @@ func verifyAlias(ap AliasPlan, live LiveAlias) AliasVerify {
 	for _, e := range live.Entries {
 		have[key(e)] = true
 	}
+	v.Live = len(have) // a set: a version may store one entry spelled twice
 	for _, e := range ap.Add {
 		if !have[key(e.CIDR)] {
 			v.Missing = append(v.Missing, e.CIDR)

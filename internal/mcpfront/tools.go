@@ -506,7 +506,7 @@ var removeTool = tool[removeArgs]{
 type exportArgs struct {
 	fileArg
 	All  bool    `json:"all,omitempty" doc:"Also add the editable live aliases the file doesn't name."`
-	Role *string `json:"role,omitempty" enum:"deny,allow" default:"deny" doc:"The role of an alias no deployed rule references; deployed rules decide the rest."`
+	Role *string `json:"role,omitempty" enum:"deny,allow" default:"deny" doc:"The role of a SOURCE or BIG alias no deployed rule references; deployed rules decide the rest, and a DIPA alias is a destination."`
 }
 
 var exportTool = tool[exportArgs]{

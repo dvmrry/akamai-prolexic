@@ -365,3 +365,53 @@ func TestEchoedErrorBodiesAreRedacted(t *testing.T) {
 		}
 	}
 }
+
+// NCF refuses what it was asked to store with these codes, under 400, 404 and
+// 409 alike: the request is wrong, so it is a validation error (exit 6), not
+// "not found", an upstream fault or a concurrent writer.
+func TestNCFRefusalsAreValidation(t *testing.T) {
+	tests := []struct {
+		status int
+		code   string
+	}{
+		{404, "PREFIX_NOT_FOUND"},        // a DIPA entry outside the account (live)
+		{400, "INVALID_ASN"},             // a reserved or unallocated ASN (live)
+		{409, "DUPLICATE_ALIAS_VERSION"}, // entries matching an existing version (live)
+		{400, "INVALID_ENTRIES_FOUND"},
+		{400, "INVALID_ENTRIES_COUNT"},
+		{400, "EXCEEDS_ALIAS_LIMIT"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.code, func(t *testing.T) {
+			c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.status)
+				w.Write([]byte(`{"errorCode":"` + tt.code + `","message":"refused"}`))
+			})
+			err := c.Do(context.Background(), Request{Method: "POST", Path: "/network-cloud-firewall/v2/aliases/101/versions", JSON: 1}, nil)
+			if apperr.KindOf(err) != apperr.Validation || IsAmbiguous(err) || apperr.UpstreamOf(err).ErrorCode != tt.code {
+				t.Errorf("err = %v (kind %s)", err, apperr.KindOf(err))
+			}
+			if !strings.Contains(err.Error(), "NCF refused the request") {
+				t.Errorf("message = %q", err)
+			}
+			// A 404 refusal is not "nothing here": reads that treat a 404
+			// as empty must not read it so.
+			if apperr.IsNotFound(err) {
+				t.Errorf("IsNotFound(%v) = true", err)
+			}
+		})
+	}
+}
+
+// The refusal codes are NCF's. Another API's 404 with one of them keeps its
+// status kind, so a read that treats a 404 as "nothing here" still does.
+func TestRefusalCodesCountOnlyOnNCFPaths(t *testing.T) {
+	c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(404)
+		w.Write([]byte(`{"errorCode":"PREFIX_NOT_FOUND","message":"no data"}`))
+	})
+	err := c.Do(context.Background(), Request{Method: "GET", Path: "/prolexic-analytics/v2/metrics/example-a"}, nil)
+	if apperr.KindOf(err) != apperr.NotFound || !apperr.IsNotFound(err) {
+		t.Errorf("err = %v (kind %s)", err, apperr.KindOf(err))
+	}
+}

@@ -175,13 +175,19 @@ func checkOutPath(outFile, desired file) error {
 	return nil
 }
 
+// oneLine escapes the characters that would break a finding's line. A
+// finding names the value it is about, which may hold the very line break it
+// reports: raw, it would forge the next line of a CI log. (Output escapes the
+// invisible characters; text output keeps tab and newline for its layout.)
+var oneLine = strings.NewReplacer("\n", `\n`, "\r", `\r`, "\t", `\t`)
+
 func writeFindings(w io.Writer, fs []ncf.Finding) error {
 	for _, f := range fs {
 		where := strings.TrimSpace(f.Alias + " " + f.Entry)
 		if where != "" {
 			where = " [" + where + "]"
 		}
-		if _, err := fmt.Fprintf(w, "%s %s%s: %s\n", f.Severity, f.Code, where, f.Message); err != nil {
+		if _, err := fmt.Fprintf(w, "%s %s%s: %s\n", f.Severity, f.Code, oneLine.Replace(where), oneLine.Replace(f.Message)); err != nil {
 			return err
 		}
 	}
