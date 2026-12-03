@@ -153,9 +153,14 @@ func TestV2CreateVersionIsInactiveAndDerivedFromTheToken(t *testing.T) {
 	}
 }
 
+// Live NCF refuses a BIG version upload without sourceVersion (400
+// BAD_REQUEST, "Required request parameter 'sourceVersion' ... is not
+// present"), though the spec's form has no such field. Which it reads, a
+// form field or a query parameter, isn't known, so the upload sends both.
 func TestV2CreateBigVersionUploadsAFile(t *testing.T) {
 	s, f := newV2(t)
 	fields := map[string]string{}
+	var query string
 	f.routes["POST /big-aliases/104/versions"] = func(w http.ResponseWriter, r *http.Request, body []byte) {
 		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil {
@@ -170,6 +175,13 @@ func TestV2CreateBigVersionUploadsAFile(t *testing.T) {
 			b, _ := io.ReadAll(p)
 			fields[p.FormName()] = string(b)
 		}
+		query = r.URL.Query().Get("sourceVersion")
+		if query == "" && fields["sourceVersion"] == "" {
+			// What live NCF answers (2026-12-03).
+			w.WriteHeader(400)
+			w.Write([]byte(`{"errorCode":"BAD_REQUEST","message":"Required request parameter 'sourceVersion' for method parameter type String is not present"}`))
+			return
+		}
 		w.WriteHeader(201)
 		w.Write([]byte(`{"aliasId":104,"version":"V2","isActive":true}`))
 	}
@@ -178,8 +190,9 @@ func TestV2CreateBigVersionUploadsAFile(t *testing.T) {
 	if err != nil || v.Version != "V2" || !v.Active {
 		t.Fatalf("v = %+v, err = %v", v, err)
 	}
-	if fields["aliasName"] != "block-big" || fields["ipVersion"] != "V4" || fields["file"] != "198.51.100.0/32\n198.51.100.1/32\n" {
-		t.Errorf("fields = %q", fields)
+	if fields["aliasName"] != "block-big" || fields["ipVersion"] != "V4" || fields["file"] != "198.51.100.0/32\n198.51.100.1/32\n" ||
+		fields["sourceVersion"] != "V1" || query != "V1" {
+		t.Errorf("fields = %q, query sourceVersion = %q", fields, query)
 	}
 }
 
@@ -231,9 +244,11 @@ func TestV2ListVersionsNeverStopsEarly(t *testing.T) {
 
 func TestV2CreateNeedsASourceVersion(t *testing.T) {
 	s, _ := newV2(t)
-	_, err := s.CreateVersion(context.Background(), ncf.LiveAlias{ID: 101, Name: "block-v4", Type: "SOURCE"}, []string{"192.0.2.0/25"}, "")
-	if err == nil || !strings.Contains(err.Error(), "no source version") {
-		t.Errorf("err = %v", err)
+	for _, typ := range []string{"SOURCE", "BIG"} { // live requires it of both
+		_, err := s.CreateVersion(context.Background(), ncf.LiveAlias{ID: 101, Name: "block-v4", Type: typ, IPVersion: "V4"}, []string{"192.0.2.0/25"}, "")
+		if err == nil || !strings.Contains(err.Error(), "no source version") {
+			t.Errorf("%s: err = %v", typ, err)
+		}
 	}
 }
 
@@ -370,7 +385,8 @@ func TestV2CreateBigAliasUploadsAFile(t *testing.T) {
 	if err != nil || l.ID != 434 || l.ActiveVersion != "V1" {
 		t.Fatalf("l = %+v, err = %v", l, err)
 	}
-	if fields["aliasName"] != "big-new" || fields["ipVersion"] != "V4" || fields["file"] != "198.51.100.0/32\n198.51.100.1/32\n" {
+	_, source := fields["sourceVersion"] // a new alias has no version to derive from
+	if fields["aliasName"] != "big-new" || fields["ipVersion"] != "V4" || fields["file"] != "198.51.100.0/32\n198.51.100.1/32\n" || source {
 		t.Errorf("fields = %q", fields)
 	}
 }
