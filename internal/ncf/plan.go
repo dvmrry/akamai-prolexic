@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -151,10 +152,15 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 		live.Prefixes[i].Prefix = unmapPrefix(o.Prefix)
 	}
 
-	own, err := c.ownSpace(ctx, store, f, byName, dupNames, live.Prefixes, add)
+	aliasLive, aliasDesired, err := c.ownSpace(ctx, store, f, byName, dupNames, add)
 	if err != nil {
 		return nil, err
 	}
+	// Deny entries are checked against everything that is or is about to be
+	// own space. A DIPA entry is checked against the account as it stands:
+	// what the file is about to add can't vouch for itself.
+	own := slices.Concat(aliasLive, aliasDesired, live.Prefixes)
+	account := slices.Concat(live.Prefixes, aliasLive, staticOwnSpace(f))
 	p.Checks.OwnSpace = summariseOwnSpace(staticOwnSpace(f), own)
 	ownASNs := map[uint32]string{}
 	for _, a := range live.ASNs {
@@ -235,6 +241,9 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 		ap, ok := c.diff(a, full, add)
 		if !ok {
 			continue
+		}
+		if a.Type == "DIPA" {
+			accountChecks(a.Name, ap.Add, account, full.Entries, opts.SkipLiveOwnSpace, add)
 		}
 		ap.RoleSource = roleSource
 		// The side the own-space checks run on. Only a verified derivation
@@ -360,10 +369,10 @@ func (c *Checker) liveChecks(a Alias, l LiveAlias, ap *AliasPlan, own []OwnSpace
 	}
 }
 
-// ownSpace gathers the live own-space prefixes: the own-space aliases'
-// entries and the extra source. The static list is checked offline.
-func (c *Checker) ownSpace(ctx context.Context, store Store, f *File, byName map[string]LiveAlias, dupNames map[string]bool, extra []OwnSpacePrefix, add func(Severity, string, string, string, string, ...any)) ([]OwnSpacePrefix, error) {
-	var out []OwnSpacePrefix
+// ownSpace reads the own-space aliases: their live entries, and the entries
+// the file is about to give them (desired). The static list is checked
+// offline, and Analytics is read apart.
+func (c *Checker) ownSpace(ctx context.Context, store Store, f *File, byName map[string]LiveAlias, dupNames map[string]bool, add func(Severity, string, string, string, string, ...any)) (out, desired []OwnSpacePrefix, err error) {
 	for _, name := range f.OwnSpace.Aliases {
 		if dupNames[name] {
 			// Own space is named, so it must name one alias: picking one could
@@ -388,7 +397,7 @@ func (c *Checker) ownSpace(ctx context.Context, store Store, f *File, byName map
 		}
 		full, err := withEntries(ctx, store, l)
 		if err != nil {
-			return nil, apperr.Wrap(apperr.KindOf(err), err, "get own-space alias %s", name)
+			return nil, nil, apperr.Wrap(apperr.KindOf(err), err, "get own-space alias %s", name)
 		}
 		if len(full.Entries) == 0 {
 			// An own-space alias names what we protect; empty, it protects
@@ -412,12 +421,12 @@ func (c *Checker) ownSpace(ctx context.Context, store Store, f *File, byName map
 		if i := slices.IndexFunc(f.Aliases, func(a Alias) bool { return a.Name == name }); i >= 0 {
 			for _, e := range f.Aliases[i].Entries {
 				if v, err := ParseAuthored(e.CIDR); err == nil && v.Kind() == KindPrefix {
-					out = append(out, OwnSpacePrefix{v.Prefix(), "alias " + name + " (desired)"})
+					desired = append(desired, OwnSpacePrefix{v.Prefix(), "alias " + name + " (desired)"})
 				}
 			}
 		}
 	}
-	return append(out, extra...), nil
+	return out, desired, nil
 }
 
 // withEntries reads a listed alias's entries from its active version by id:
@@ -693,4 +702,41 @@ func (o PlanOptions) settings() PlanSettings {
 // jsonSettings names s's fields as the plan document does.
 func jsonSettings(s PlanSettings) string {
 	return fmt.Sprintf("maxRemovals %d, skipLiveOwnSpace %t", s.MaxRemovals, s.SkipLiveOwnSpace)
+}
+
+// accountChecks refuses an entry a protected-destination (DIPA) alias is
+// about to gain that no prefix of the account contains: live NCF refuses it
+// (PREFIX_NOT_FOUND) only once apply has started writing. The account's
+// prefixes, as far as prolexic can see them, are account: Prolexic
+// Analytics' protected prefixes, the own-space aliases' live entries and the
+// static list. The alias's own live entries count too: NCF accepted them.
+// Entries already live aren't checked, and nothing the file is about to add
+// vouches, so a change can't approve itself. With Analytics skipped, the
+// account is only partly known, so a miss is a warning.
+func accountChecks(name string, added []Entry, account []OwnSpacePrefix, liveEntries []string, skipped bool, add func(Severity, string, string, string, string, ...any)) {
+	// inside: p lies wholly in o. Overlapping isn't enough: an entry wider
+	// than the account's prefix covers addresses that aren't the account's.
+	inside := func(p, o netip.Prefix) bool { return o.Bits() <= p.Bits() && o.Contains(p.Addr()) }
+	var own []netip.Prefix
+	for _, s := range liveEntries {
+		if v, err := ParseLive(s); err == nil && v.Kind() == KindPrefix {
+			own = append(own, v.Prefix())
+		}
+	}
+	for _, e := range added {
+		v, err := ParseLive(e.CIDR)
+		if err != nil || v.Kind() != KindPrefix {
+			continue // the entry checks report it
+		}
+		p := v.Prefix()
+		if slices.ContainsFunc(account, func(o OwnSpacePrefix) bool { return inside(p, o.Prefix) }) ||
+			slices.ContainsFunc(own, func(o netip.Prefix) bool { return inside(p, o) }) {
+			continue
+		}
+		if skipped {
+			add(Warning, "dipa_own_space_unchecked", name, e.CIDR, "%s is in no prefix prolexic knows to be the account's, and Prolexic Analytics was skipped, so its protected prefixes weren't checked; NCF refuses an entry outside the account (PREFIX_NOT_FOUND)", e.CIDR)
+			continue
+		}
+		add(Error, "dipa_not_own_space", name, e.CIDR, "%s is in none of the account's prefixes (Prolexic Analytics protected prefixes, the own-space aliases' live entries, this alias's live entries, ownSpace.prefixes), so NCF would refuse it (PREFIX_NOT_FOUND); if the prefix is the account's, add it to ownSpace.prefixes", e.CIDR)
+	}
 }
