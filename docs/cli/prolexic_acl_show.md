@@ -9,8 +9,8 @@ prolexic acl show [flags]
 ### Options
 
 ```
-  -h, --help          help for show
-      --version int   ACL version number (default: the version in production)
+  -h, --help[=true|false]   help for show
+      --version int         ACL version number (default: the version in production)
 ```
 
 ### Options inherited from parent commands

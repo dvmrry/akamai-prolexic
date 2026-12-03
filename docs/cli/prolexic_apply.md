@@ -13,13 +13,13 @@ prolexic apply [flags]
 ### Options
 
 ```
-      --file string              the desired file (required)
-  -h, --help                     help for apply
-      --interval duration        polling period while waiting (default 15s)
-      --max-removals int         most entries one alias may lose in one apply; -1 for no limit (default 10)
-      --no-analytics-own-space   skip Prolexic Analytics own space (protected prefixes, own AS numbers) in the checks; recorded in the plan
-      --plan string              the reviewed plan, saved by plan --out (required)
-      --timeout duration         how long to wait for production to carry the new versions (default 15m0s)
+      --file string                           the desired file (required)
+  -h, --help[=true|false]                     help for apply
+      --interval duration                     polling period while waiting (default 15s)
+      --max-removals int                      most entries one alias may lose in one apply; -1 for no limit (default 10)
+      --no-analytics-own-space[=true|false]   skip Prolexic Analytics own space (protected prefixes, own AS numbers) in the checks; recorded in the plan
+      --plan string                           the reviewed plan, saved by plan --out (required)
+      --timeout duration                      how long to wait for production to carry the new versions (default 15m0s)
 ```
 
 ### Options inherited from parent commands

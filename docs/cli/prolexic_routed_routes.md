@@ -9,9 +9,9 @@ prolexic routed routes [flags]
 ### Options
 
 ```
-      --customer strings   customer name to query; repeatable or comma-separated (default: every in-use name)
-  -h, --help               help for routes
-      --prefix string      only routes for exactly this prefix (a bare address means /32 or /128)
+      --customer strings    customer name to query; repeatable or comma-separated (default: every in-use name)
+  -h, --help[=true|false]   help for routes
+      --prefix string       only routes for exactly this prefix (a bare address means /32 or /128)
 ```
 
 ### Options inherited from parent commands

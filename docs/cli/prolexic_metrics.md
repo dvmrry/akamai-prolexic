@@ -15,15 +15,15 @@ prolexic metrics [flags]
 ### Options
 
 ```
-      --customer strings   customer name (the API's contract) to query; repeatable or comma-separated (default: every in-use name)
-      --end string         window end, RFC 3339 (default: now)
-  -h, --help               help for metrics
-      --ip string          the IP address fbm types report on (fbm types need --subnet or --ip)
-      --samples int        number of data points to return (default 100)
-      --since duration     window ending now, e.g. 24h; exclusive with --start/--end (default 24h0m0s)
-      --start string       window start, RFC 3339 (e.g. 2026-01-01T00:00:00Z)
-      --subnet string      the subnet fbm types report on (fbm types need --subnet or --ip)
-      --type strings       SERVICE:METRIC, or fbm:METRIC:PROTOCOL (repeatable or comma-separated); e.g. routed:bandwidthIn, fbm:bandwidth:total
+      --customer strings    customer name (the API's contract) to query; repeatable or comma-separated (default: every in-use name)
+      --end string          window end, RFC 3339 (default: now)
+  -h, --help[=true|false]   help for metrics
+      --ip string           the IP address fbm types report on (fbm types need --subnet or --ip)
+      --samples int         number of data points to return (default 100)
+      --since duration      window ending now, e.g. 24h; exclusive with --start/--end (default 24h0m0s)
+      --start string        window start, RFC 3339 (e.g. 2026-01-01T00:00:00Z)
+      --subnet string       the subnet fbm types report on (fbm types need --subnet or --ip)
+      --type strings        SERVICE:METRIC, or fbm:METRIC:PROTOCOL (repeatable or comma-separated); e.g. routed:bandwidthIn, fbm:bandwidth:total
 ```
 
 ### Options inherited from parent commands

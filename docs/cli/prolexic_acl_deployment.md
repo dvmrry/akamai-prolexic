@@ -9,7 +9,7 @@ prolexic acl deployment [flags]
 ### Options
 
 ```
-  -h, --help   help for deployment
+  -h, --help[=true|false]   help for deployment
 ```
 
 ### Options inherited from parent commands

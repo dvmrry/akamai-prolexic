@@ -9,8 +9,8 @@ prolexic routed health [flags]
 ### Options
 
 ```
-      --customer strings   customer name to query; repeatable or comma-separated (default: every in-use name)
-  -h, --help               help for health
+      --customer strings    customer name to query; repeatable or comma-separated (default: every in-use name)
+  -h, --help[=true|false]   help for health
 ```
 
 ### Options inherited from parent commands

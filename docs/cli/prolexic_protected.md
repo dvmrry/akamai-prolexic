@@ -9,8 +9,8 @@ prolexic protected [flags]
 ### Options
 
 ```
-      --customer strings   customer name to query; repeatable or comma-separated (default: every name, in use or not)
-  -h, --help               help for protected
+      --customer strings    customer name to query; repeatable or comma-separated (default: every name, in use or not)
+  -h, --help[=true|false]   help for protected
 ```
 
 ### Options inherited from parent commands

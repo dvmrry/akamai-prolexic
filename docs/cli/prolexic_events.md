@@ -13,12 +13,12 @@ prolexic events [flags]
 ### Options
 
 ```
-      --critical-only      only critical events
-      --customer strings   customer name to query; repeatable or comma-separated (default: every in-use name)
-      --end string         window end, RFC 3339 (default: now)
-  -h, --help               help for events
-      --since duration     window ending now, e.g. 24h; exclusive with --start/--end
-      --start string       window start, RFC 3339 (e.g. 2026-01-01T00:00:00Z)
+      --critical-only[=true|false]   only critical events
+      --customer strings             customer name to query; repeatable or comma-separated (default: every in-use name)
+      --end string                   window end, RFC 3339 (default: now)
+  -h, --help[=true|false]            help for events
+      --since duration               window ending now, e.g. 24h; exclusive with --start/--end
+      --start string                 window start, RFC 3339 (e.g. 2026-01-01T00:00:00Z)
 ```
 
 ### Options inherited from parent commands

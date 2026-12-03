@@ -19,9 +19,9 @@ prolexic remove --file F <alias> <entry>... --ticket T [flags]
 ### Options
 
 ```
-      --file string     the desired file (required)
-  -h, --help            help for remove
-      --ticket string   the ticket authorising the change (required)
+      --file string         the desired file (required)
+  -h, --help[=true|false]   help for remove
+      --ticket string       the ticket authorising the change (required)
 ```
 
 ### Options inherited from parent commands

@@ -20,21 +20,21 @@ prolexic acl test [flags]
 ### Options
 
 ```
-      --dport int        destination port (tcp, udp)
-      --dst string       destination IP address
-      --established      the packet belongs to an established TCP connection
-      --flags strings    TCP flags present, comma-separated: fin, syn, rst, psh, ack, urg, ece, cwr
-      --fragment         the packet is an IP fragment
-  -h, --help             help for test
-      --icmp-code int    ICMP code (icmp)
-      --icmp-type int    ICMP type (icmp)
-      --length int       packet length in bytes
-      --packets string   JSON array of up to 5 packets in the analyzer's shape (instead of the packet flags)
-      --proto string     protocol: ip, ipv4, ipv6, icmp, igmp, ipinip, tcp, igrp, udp, gre, esp, ahp, eigrp, ospf, nos, pim (default "ip")
-      --sport int        source port (tcp, udp)
-      --src string       source IP address
-      --ttl int          IP time to live, 1-255
-      --version int      ACL version number (default: the version in production)
+      --dport int                  destination port (tcp, udp)
+      --dst string                 destination IP address
+      --established[=true|false]   the packet belongs to an established TCP connection
+      --flags strings              TCP flags present, comma-separated: fin, syn, rst, psh, ack, urg, ece, cwr
+      --fragment[=true|false]      the packet is an IP fragment
+  -h, --help[=true|false]          help for test
+      --icmp-code int              ICMP code (icmp)
+      --icmp-type int              ICMP type (icmp)
+      --length int                 packet length in bytes
+      --packets string             JSON array of up to 5 packets in the analyzer's shape (instead of the packet flags)
+      --proto string               protocol: ip, ipv4, ipv6, icmp, igmp, ipinip, tcp, igrp, udp, gre, esp, ahp, eigrp, ospf, nos, pim (default "ip")
+      --sport int                  source port (tcp, udp)
+      --src string                 source IP address
+      --ttl int                    IP time to live, 1-255
+      --version int                ACL version number (default: the version in production)
 ```
 
 ### Options inherited from parent commands

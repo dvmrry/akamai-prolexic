@@ -9,8 +9,8 @@ prolexic aliases list [flags]
 ### Options
 
 ```
-      --editable   only customer-editable aliases (not Akamai-managed)
-  -h, --help       help for list
+      --editable[=true|false]   only customer-editable aliases (not Akamai-managed)
+  -h, --help[=true|false]       help for list
 ```
 
 ### Options inherited from parent commands
