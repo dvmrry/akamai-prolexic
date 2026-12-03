@@ -65,7 +65,7 @@ func TestValidateFindings(t *testing.T) {
 			"GEO::ZZ",
 		), expired, badDate)},
 		{Name: "allow", ID: 1, Type: "LIST", Role: "maybe", Entries: entries("203.0.113.0/24")},
-		{Name: "Bad", ID: 0, Type: "DIPA", Role: RoleAllow},
+		{Name: "Bad", ID: -1, Type: "DIPA", Role: RoleAllow},
 	}}
 	got := codes(testChecker().Validate(f, nil))
 	want := []string{

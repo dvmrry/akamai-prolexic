@@ -324,3 +324,80 @@ func TestV2CreateOtherConflictIsNotADuplicate(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// POST /aliases takes the name, type, IP version and entries; the response is
+// the first version, naming the new alias.
+func TestV2CreateAlias(t *testing.T) {
+	s, f := newV2(t)
+	var got map[string]any
+	f.routes["POST /aliases"] = func(w http.ResponseWriter, _ *http.Request, body []byte) {
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Errorf("request body: %v", err)
+		}
+		w.WriteHeader(201)
+		w.Write([]byte(`{"aliasId":433,"aliasName":"block-new","aliasType":"SOURCE","ipVersion":"V4","isActive":true,"version":"V1","entries":["198.51.100.32/27"]}`))
+	}
+	l, err := s.CreateAlias(context.Background(), ncf.NewAlias{Name: "block-new", Type: "SOURCE", IPVersion: "V4", Entries: []string{"198.51.100.32/27"}})
+	if err != nil || l.ID != 433 || l.ActiveVersion != "V1" || l.Name != "block-new" || !l.Editable {
+		t.Fatalf("l = %+v, err = %v", l, err)
+	}
+	if got["aliasName"] != "block-new" || got["aliasListType"] != "SOURCE" || got["ipVersion"] != "V4" || fmt.Sprint(got["entries"]) != "[198.51.100.32/27]" || len(got) != 4 {
+		t.Errorf("request = %v", got)
+	}
+}
+
+func TestV2CreateBigAliasUploadsAFile(t *testing.T) {
+	s, f := newV2(t)
+	fields := map[string]string{}
+	f.routes["POST /big-aliases"] = func(w http.ResponseWriter, r *http.Request, body []byte) {
+		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		mr := multipart.NewReader(strings.NewReader(string(body)), params["boundary"])
+		for {
+			p, err := mr.NextPart()
+			if err != nil {
+				break
+			}
+			b, _ := io.ReadAll(p)
+			fields[p.FormName()] = string(b)
+		}
+		w.WriteHeader(201)
+		w.Write([]byte(`{"aliasId":434,"version":"V1","isActive":true}`))
+	}
+	l, err := s.CreateAlias(context.Background(), ncf.NewAlias{Name: "big-new", Type: "BIG", IPVersion: "V4", Entries: []string{"198.51.100.0/32", "198.51.100.1/32"}})
+	if err != nil || l.ID != 434 || l.ActiveVersion != "V1" {
+		t.Fatalf("l = %+v, err = %v", l, err)
+	}
+	if fields["aliasName"] != "big-new" || fields["ipVersion"] != "V4" || fields["file"] != "198.51.100.0/32\n198.51.100.1/32\n" {
+		t.Errorf("fields = %q", fields)
+	}
+}
+
+// A response naming no alias is as ambiguous as a lost one: the caller looks
+// the name up rather than create again.
+func TestV2CreateAliasWithoutAnIDIsAmbiguous(t *testing.T) {
+	s, f := newV2(t)
+	f.routes["POST /aliases"] = func(w http.ResponseWriter, _ *http.Request, _ []byte) {
+		w.WriteHeader(201)
+		w.Write([]byte(`{}`))
+	}
+	_, err := s.CreateAlias(context.Background(), ncf.NewAlias{Name: "block-new", Type: "SOURCE", IPVersion: "V4", Entries: []string{"198.51.100.32/27"}})
+	if d := apperr.UpstreamOf(err); d == nil || !d.Ambiguous {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// A taken name (409 ALREADY_EXISTS) is another writer's: a conflict.
+func TestV2CreateAliasNameTakenIsAConflict(t *testing.T) {
+	s, f := newV2(t)
+	f.routes["POST /aliases"] = func(w http.ResponseWriter, _ *http.Request, _ []byte) {
+		w.WriteHeader(409)
+		w.Write([]byte(`{"errorCode":"ALREADY_EXISTS","message":"block-new with A-EXAMPLE already exists."}`))
+	}
+	_, err := s.CreateAlias(context.Background(), ncf.NewAlias{Name: "block-new", Type: "SOURCE", IPVersion: "V4", Entries: []string{"198.51.100.32/27"}})
+	if apperr.KindOf(err) != apperr.Conflict {
+		t.Errorf("err = %v (%s)", err, apperr.KindOf(err))
+	}
+}

@@ -137,12 +137,21 @@ func (c *Checker) Validate(f *File, raw []byte) []Finding {
 			add(Error, "duplicate_alias", a.Name, "", "alias %q appears more than once", a.Name)
 		}
 		names[a.Name] = true
-		if a.ID <= 0 {
-			add(Error, "alias_id", a.Name, "", "alias id must be positive")
-		} else if ids[a.ID] {
+		switch {
+		case a.ID < 0:
+			add(Error, "alias_id", a.Name, "", "alias id must be positive, or absent for an alias to create")
+		case a.ID > 0 && ids[a.ID]:
 			add(Error, "duplicate_alias", a.Name, "", "alias id %d appears more than once", a.ID)
+		case a.ID == 0 && a.IPVersion == "":
+			// The create needs it, and GEO:: or ASN:: entries don't imply one.
+			add(Error, "alias_ip_version", a.Name, "", "an alias to create (no id) needs ipVersion, V4 or V6")
 		}
-		ids[a.ID] = true
+		if a.ID > 0 {
+			ids[a.ID] = true
+		}
+		if a.IPVersion != "" && a.IPVersion != "V4" && a.IPVersion != "V6" {
+			add(Error, "alias_ip_version", a.Name, "", "ipVersion must be V4 or V6, not %q", a.IPVersion)
+		}
 		if !slices.Contains(aliasTypes, a.Type) {
 			add(Error, "alias_type", a.Name, "", "type must be SOURCE, BIG or DIPA, not %q", a.Type)
 		} else if lim := countLimits[a.Type]; len(a.Entries) < lim[0] || len(a.Entries) > lim[1] {

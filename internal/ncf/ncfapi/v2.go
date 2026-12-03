@@ -208,8 +208,41 @@ func (s *V2) CreateVersion(ctx context.Context, alias ncf.LiveAlias, entries []s
 	return ncf.AliasVersion{Version: v.Version, Active: v.IsActive}, nil
 }
 
-// bigUpload is the multipart form of POST /big-aliases/{id}/versions: the
-// entries as a .txt file, one per line, plus aliasName and ipVersion.
+// CreateAlias creates an alias: JSON for SOURCE and DIPA (POST /aliases), a
+// multipart .txt upload for BIG (POST /big-aliases). Either activates the
+// first version on arrival. The response is that version, naming the new
+// alias's id; a response that names none is as ambiguous as a lost one, so
+// the caller looks the name up.
+func (s *V2) CreateAlias(ctx context.Context, n ncf.NewAlias) (ncf.LiveAlias, error) {
+	var v v2Version
+	var req akamai.Request
+	if n.Type == "BIG" {
+		body, contentType, err := bigUpload(ncf.LiveAlias{Name: n.Name, IPVersion: n.IPVersion}, n.Entries)
+		if err != nil {
+			return ncf.LiveAlias{}, err
+		}
+		req = akamai.Request{Method: http.MethodPost, Path: v2Path + "/big-aliases", Body: body, ContentType: contentType}
+	} else {
+		req = akamai.Request{Method: http.MethodPost, Path: v2Path + "/aliases", JSON: struct {
+			AliasName     string   `json:"aliasName"`
+			AliasListType string   `json:"aliasListType"`
+			IPVersion     string   `json:"ipVersion"`
+			Entries       []string `json:"entries"`
+		}{n.Name, n.Type, n.IPVersion, n.Entries}}
+	}
+	if err := s.c.Do(ctx, req, &v); err != nil {
+		return ncf.LiveAlias{}, err
+	}
+	if v.AliasID == 0 {
+		return ncf.LiveAlias{}, &apperr.Error{Kind: apperr.Upstream, Message: "create alias: the response names no alias",
+			Upstream: &apperr.UpstreamDetail{Method: req.Method, Path: req.Path, Ambiguous: true}}
+	}
+	return ncf.LiveAlias{ID: v.AliasID, Name: n.Name, Type: n.Type, IPVersion: n.IPVersion, Editable: true, ActiveVersion: v.Version}, nil
+}
+
+// bigUpload is the multipart form of POST /big-aliases (create) and POST
+// /big-aliases/{id}/versions: the entries as a .txt file, one per line, plus
+// aliasName and ipVersion.
 func bigUpload(alias ncf.LiveAlias, entries []string) ([]byte, string, error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)

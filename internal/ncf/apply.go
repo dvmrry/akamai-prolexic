@@ -75,10 +75,12 @@ type AliasApply struct {
 	Version     string `json:"version,omitempty" doc:"The version this apply created, or reused."`
 	// Reused: the version already held the desired entries, so apply
 	// activated it instead of creating one.
-	Reused bool    `json:"reused,omitempty" doc:"The version already existed with exactly the desired entries (an earlier set, or a failed apply's version), so apply activated it instead of creating one. It keeps the comment it was created with."`
-	Add    []Entry `json:"add"`
-	Remove []Entry `json:"remove"`
-	Error  string  `json:"error,omitempty"`
+	Reused bool `json:"reused,omitempty" doc:"The version already existed with exactly the desired entries (an earlier set, or a failed apply's version), so apply activated it instead of creating one. It keeps the comment it was created with."`
+	// AliasCreated: the alias had no id, and this apply created it.
+	AliasCreated bool    `json:"aliasCreated,omitempty" doc:"This apply created the alias (the file gave it no id): add its id to the file. A failed apply leaves it in place; no rule uses it yet."`
+	Add          []Entry `json:"add"`
+	Remove       []Entry `json:"remove"`
+	Error        string  `json:"error,omitempty"`
 	// WaitedForProduction is set on an unchanged alias whose production
 	// lagged its active version (activated earlier or by someone else), which
 	// apply waited on without writing it.
@@ -100,7 +102,9 @@ type AliasApply struct {
 //     entries; re-read it and compare. A version that doesn't match is left
 //     inactive. A create that failed ambiguously is never retried: the
 //     version list proves whether it landed.
-//  2. activate every created version, only once all of them verified.
+//  2. create each alias the file gives no id (active on arrival, used by no
+//     rule), then activate every created version, only once all of them
+//     verified.
 //  3. wait until production carries every new version and the ACL
 //     deployment shows no failed rules, or the timeout passes.
 //
@@ -139,6 +143,9 @@ func (c *Checker) Apply(ctx context.Context, read, write Store, f *File, raw []b
 
 	r := newApplyRun(c, read, write, plan, opts)
 	if err := r.create(ctx); err != nil {
+		return plan, r.res, err
+	}
+	if err := r.createAliases(ctx); err != nil {
 		return plan, r.res, err
 	}
 	if err := r.activate(ctx); err != nil {
@@ -214,6 +221,9 @@ func (r *applyRun) failAndRollBack(ctx context.Context, i int, err error) error 
 	if rerr := rollBack(ctx, r.read, r.write, r.plan, r.res, r.todo); rerr != nil {
 		err = fmt.Errorf("%w; and rolling back: %v", err, rerr)
 	}
+	if note := r.createdNote(); note != "" {
+		err = fmt.Errorf("%w; %s", err, note)
+	}
 	return r.fail(i, err)
 }
 
@@ -222,6 +232,9 @@ func (r *applyRun) failAndRollBack(ctx context.Context, i int, err error) error 
 // saw go live on upload.
 func (r *applyRun) create(ctx context.Context) error {
 	for _, i := range r.todo {
+		if r.plan.Aliases[i].Create {
+			continue // created at the start of phase 2 (createAliases)
+		}
 		made, err := r.c.createVerified(ctx, r.read, r.write, r.plan.Aliases[i], r.comment)
 		v := made.version
 		r.res.Aliases[i].Version, r.res.Aliases[i].Reused = v, made.reused
@@ -574,8 +587,8 @@ func rollBack(ctx context.Context, read, write Store, plan *Plan, res *ApplyResu
 	var failed []string
 	for _, j := range todo {
 		a := &res.Aliases[j]
-		if a.Status != StatusActive {
-			continue
+		if a.Status != StatusActive || plan.Aliases[j].Create {
+			continue // a created alias has no version to go back to, and carries no traffic
 		}
 		prev := plan.Aliases[j].ActiveVersion
 		// Put back only what this apply replaced: if someone else has

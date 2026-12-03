@@ -64,6 +64,10 @@ type AliasPlan struct {
 	// entries, verified. A retry with the reviewed plan must still apply
 	// after its own first attempt left a matching version.
 	Reuse string `json:"reuse,omitempty" doc:"An inactive version that already holds exactly the desired entries (an earlier set, or a failed apply's version): apply activates it instead of creating one, since NCF refuses a version whose entries match an existing one's. Absent when apply creates a version. Not in the digest: apply decides it afresh."`
+	// Create: the alias doesn't exist yet (the file gives it no id), so apply
+	// creates it with every entry; id and activeVersion are empty. Unlike
+	// reuse, this is what the change is, so the digest pins it.
+	Create bool `json:"create,omitempty" doc:"The alias doesn't exist yet (no id in the file): apply creates it, active on arrival. No deployed rule can use it yet, so it carries no traffic until a rule does. id and activeVersion are empty."`
 
 	// desired is the full canonical entry list apply writes.
 	desired []string
@@ -183,7 +187,11 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 	// when some alias in the file is referenced by one.
 	var rules RuleSet
 	for _, a := range f.Aliases {
-		if l, ok := byID[a.ID]; ok && len(l.ProdRules) > 0 {
+		l, ok := byID[a.ID]
+		if a.ID == 0 {
+			l, ok = byName[a.Name] // an alias to create, or one created already (adopted below)
+		}
+		if ok && len(l.ProdRules) > 0 {
 			deployed, err := store.DeployedRules(ctx)
 			if err != nil {
 				return nil, apperr.Wrap(apperr.KindOf(err), err, "read the deployed ACL rules")
@@ -195,32 +203,56 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 		}
 	}
 
+	creates := map[string][]string{} // type -> the aliases the plan creates
 	for _, a := range f.Aliases {
-		l, ok := byID[a.ID]
-		switch {
-		case !ok:
-			add(Error, "alias_missing", a.Name, "", "no alias with id %d", a.ID)
-			continue
-		case l.Name != a.Name:
-			add(Error, "alias_mismatch", a.Name, "", "alias %d is named %+q live, not %+q", a.ID, l.Name, a.Name)
-			continue
-		case l.Type != a.Type:
-			add(Error, "alias_mismatch", a.Name, "", "alias %d is type %s live, not %s; a type change means recreating the alias", a.ID, l.Type, a.Type)
-			continue
-		case !l.Editable:
-			add(Error, "alias_not_editable", a.Name, "", "alias %d is Akamai-managed", a.ID)
-			continue
-		case f.AccountID != "" && l.AccountID != "" && l.AccountID != f.AccountID:
-			add(Error, "account_mismatch", a.Name, "", "alias %d belongs to another account", a.ID)
-			continue
+		var full LiveAlias
+		create := false
+		if a.ID == 0 {
+			l, isNew, ok, err := c.newAlias(ctx, store, f, a, byName, dupNames, add)
+			switch {
+			case err != nil:
+				return nil, err
+			case !ok:
+				continue
+			case isNew:
+				full, create = l, true
+				creates[a.Type] = append(creates[a.Type], a.Name)
+			default:
+				a.ID = l.ID // created already, exactly as the file says: plan it as that alias
+			}
 		}
-		full, err := withEntries(ctx, store, l)
-		if err != nil {
-			return nil, apperr.Wrap(apperr.KindOf(err), err, "get alias %s", a.Name)
+		if !create {
+			l, ok := byID[a.ID]
+			switch {
+			case !ok:
+				add(Error, "alias_missing", a.Name, "", "no alias with id %d", a.ID)
+				continue
+			case l.Name != a.Name:
+				add(Error, "alias_mismatch", a.Name, "", "alias %d is named %+q live, not %+q", a.ID, l.Name, a.Name)
+				continue
+			case l.Type != a.Type:
+				add(Error, "alias_mismatch", a.Name, "", "alias %d is type %s live, not %s; a type change means recreating the alias", a.ID, l.Type, a.Type)
+				continue
+			case a.IPVersion != "" && l.IPVersion != a.IPVersion:
+				add(Error, "alias_mismatch", a.Name, "", "alias %d is %s live, not %s", a.ID, l.IPVersion, a.IPVersion)
+				continue
+			case !l.Editable:
+				add(Error, "alias_not_editable", a.Name, "", "alias %d is Akamai-managed", a.ID)
+				continue
+			case f.AccountID != "" && l.AccountID != "" && l.AccountID != f.AccountID:
+				add(Error, "account_mismatch", a.Name, "", "alias %d belongs to another account", a.ID)
+				continue
+			}
+			var err error
+			if full, err = withEntries(ctx, store, l); err != nil {
+				return nil, apperr.Wrap(apperr.KindOf(err), err, "get alias %s", a.Name)
+			}
 		}
 		// The deployed rules' side wins over the file's; a disagreement is an
 		// error, since the file's role would switch own-space checks off or on
-		// wrongly.
+		// wrongly. No rule can use an alias the plan creates: its role is the
+		// file's.
+		l := full
 		roleSource, fileDenySide := RoleFromFile, a.DenySide()
 		if derived, ok := DerivedRole(a.Name, l.ProdRules, rules); ok {
 			roleSource = RoleFromRules
@@ -251,6 +283,7 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 		if !ok {
 			continue
 		}
+		ap.Create = create
 		if a.Type == "DIPA" {
 			accountChecks(a.Name, ap.Add, account, staticOwnSpace(f), full.Entries, unknown, add)
 		}
@@ -272,6 +305,9 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 		}
 		c.liveChecks(side, full, &ap, checked, ownASNs, opts, add)
 		p.Aliases = append(p.Aliases, ap)
+	}
+	if len(creates) > 0 {
+		aliasLimits(ctx, store, creates, add)
 	}
 	crossAliasMoves(p.Aliases, add)
 	if rules != nil {
@@ -391,6 +427,12 @@ func (c *Checker) ownSpace(ctx context.Context, store Store, f *File, byName map
 		}
 		l, ok := byName[name]
 		if !ok {
+			if slices.ContainsFunc(f.Aliases, func(a Alias) bool { return a.Name == name && a.ID == 0 }) {
+				// Own space must be what the account holds now: an alias still to
+				// be created can't vouch for anything yet.
+				add(Error, "own_space_alias", name, "", "own-space alias %q is one this plan creates; declare it own space once it exists", name)
+				continue
+			}
 			add(Error, "own_space_alias", name, "", "own-space alias %q doesn't exist", name)
 			continue
 		}
@@ -540,10 +582,18 @@ func digest(aliases []AliasPlan, settings PlanSettings) string {
 		// side that changes before apply moves the digest.
 		Role       Role   `json:"role"`
 		RoleSource string `json:"roleSource"`
+		// An alias to create has no id: its type and IP version are what it
+		// is. Left out otherwise, so an existing alias pins as it always did.
+		Create    bool   `json:"create,omitempty"`
+		Type      string `json:"type,omitempty"`
+		IPVersion string `json:"ipVersion,omitempty"`
 	}
 	pins := make([]pin, len(aliases))
 	for i, a := range aliases {
-		pins[i] = pin{a.ID, a.Name, a.ActiveVersion, cidrs(a.Add), cidrs(a.Remove), a.DesiredHash, a.Role, a.RoleSource}
+		pins[i] = pin{ID: a.ID, Name: a.Name, ActiveVersion: a.ActiveVersion, Add: cidrs(a.Add), Remove: cidrs(a.Remove), Desired: a.DesiredHash, Role: a.Role, RoleSource: a.RoleSource}
+		if a.Create {
+			pins[i].Create, pins[i].Type, pins[i].IPVersion = true, a.Type, a.IPVersion
+		}
 	}
 	b, _ := json.Marshal(struct {
 		Settings PlanSettings `json:"settings"`

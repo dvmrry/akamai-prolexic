@@ -67,6 +67,10 @@ The desired file or the plan has errors. Nothing was written. The findings say w
 | `invisible_character` | A field holds a character that doesn't show (a zero-width space, a bidi override), usually from a copy-paste. The message names the field and the code point. Retype the value. Zero-width joiners count too, so a reason can't hold a joined emoji (a family or a profession emoji) or text that needs U+200C: with the zero-width space they are the alphabet of hidden-text tricks. |
 | `control_character` | A field holds a line break or tab. Every field in the desired file is one line: a ticket with a line break could forge whatever a CI log shows after it. `add` and `remove` refuse such a `--ticket` or `--reason` outright. |
 | `dipa_not_own_space` | A protected-destination (DIPA) entry being added isn't inside any prefix prolexic knows to be the account's. One prefix must hold it whole: an aggregate of several of the account's prefixes counts as outside. Akamai would refuse it (`PREFIX_NOT_FOUND`). Check the address. If it really is the account's and Prolexic Analytics doesn't list it, add its prefix to `ownSpace.prefixes` in the same pull request. |
+| `alias_exists` | The file creates an alias (no `id`), but a live alias already has that name and isn't what the file describes. To manage that alias, give the file its id (`export` shows it). Otherwise rename the new one. |
+| `alias_limit` | Creating the file's new aliases would pass the account's limit for that type. Remove an alias you no longer use (in Control Center), or ask Akamai to raise the limit. |
+| `alias_ip_version` | An alias to create (no `id`) needs `"ipVersion": "V4"` or `"V6"`. |
+| `alias_created_add_id` (warning) | An alias the file creates exists already, holding exactly what the file describes: an earlier apply created it, maybe one that then failed. The plan manages it as that alias. Add `"id": N` to the file, from the message. |
 | `dipa_own_space_static` (warning) | A DIPA entry being added is the account's only because `ownSpace.prefixes` says so: no live source shows it. Approving the plan confirms the account holds that prefix. Check that it does. |
 
 Akamai can refuse a write the same way: `NCF refused the request (HTTP …)` during `apply`. Nothing was written for that alias. Any alias apply had already activated was rolled back.
@@ -91,6 +95,20 @@ Akamai can refuse a write the same way: `NCF refused the request (HTTP …)` dur
 ## Exit 8: conflict
 
 Someone else is writing to the same alias. That includes `… is active, not this apply's …: someone else activated it`: another version went live while `apply` was waiting. `prolexic` stopped rather than overwrite their change. **Find out who before doing anything else.** Then re-run `plan`, review, and apply.
+
+The same goes for an alias the file creates: `an alias named X was created since the plan`, or an ambiguous create where the alias that appeared isn't this apply's, means someone else took the name. Nothing was activated.
+
+## Creating an alias
+
+Add it to the desired file with no `id` and an `ipVersion`, then `prolexic fmt` and review:
+
+```json
+{"name": "block-scanners", "type": "SOURCE", "ipVersion": "V4", "role": "deny", "entries": ["198.51.100.0/24"]}
+```
+
+The plan shows `+ block-scanners (new)`. `apply` creates it once every other alias's version has verified, before anything is activated. It is active at once, but no rule uses it, so it blocks nothing until someone adds it to an ACL rule. The apply result gives its id (`aliasCreated: true`). Add `"id": N` to the file in a follow-up pull request; until then, every plan warns `alias_created_add_id`.
+
+If the apply fails after creating it, the alias stays (its only undo would be deleting it) and the error says so. Re-run `plan`: it adopts the alias. `prolexic` never deletes an alias.
 
 ## Routed cutover
 

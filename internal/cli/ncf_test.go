@@ -492,3 +492,59 @@ func TestRevertReactivatesThroughTheCLI(t *testing.T) {
 		t.Errorf("active V%d with %d versions; want V1 of 2", a.Active, len(a.Versions))
 	}
 }
+
+// An alias the file gives no id is created by apply: the plan text says so,
+// apply's only alias write is the create (before any activation), the result
+// names the new id, and verify finds the alias by name.
+func TestCreateAliasThroughTheCLI(t *testing.T) {
+	api, ncfState := ncfAPIState(t)
+	f, _, err := ncf.Decode(strings.NewReader(desiredFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Aliases = append(f.Aliases, ncf.Alias{Name: "block-new", Type: "SOURCE", IPVersion: "V4", Role: ncf.RoleDeny, Entries: []ncf.Entry{{CIDR: "198.51.100.32/27"}}})
+	b, err := ncf.Canonical(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := writeDesired(t, string(b))
+	env := ncfEnv(api.env())
+	read := env.Getenv
+	env.Getenv = func(k string) string { return read(strings.Replace(k, "AKAMAI_WRITE_", "AKAMAI_", 1)) }
+
+	if r := runCLI(t, env, "plan", "--file", p, "--format", "text"); !strings.Contains(r.stdout, "+ block-new (new) SOURCE V4: creates it, active on arrival") {
+		t.Errorf("plan text lacks the create (exit %d):\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	saved := filepath.Join(t.TempDir(), "plan.json")
+	if r := runCLI(t, env, "plan", "--file", p, "--out", saved); r.code != 0 && r.code != exitCode(apperr.Drift) {
+		t.Fatalf("plan exit = %d: %s%s", r.code, r.stdout, r.stderr)
+	}
+	before := len(api.calls)
+	r := runCLI(t, env, "apply", "--file", p, "--plan", saved, "--interval", "1ms", "--timeout", "5s")
+	if r.code != 0 {
+		t.Fatalf("apply exit = %d: %s%s", r.code, r.stdout, r.stderr)
+	}
+	doc := decode[ops.ApplyDoc](t, r.stdout, "prolexic.apply.v1")
+	i := slices.IndexFunc(doc.Result.Aliases, func(a ncf.AliasApply) bool { return a.Name == "block-new" })
+	if i < 0 || !doc.Result.Aliases[i].AliasCreated || doc.Result.Aliases[i].ID != 901 || doc.Result.Aliases[i].Status != ncf.StatusActive {
+		t.Fatalf("result = %+v", doc.Result.Aliases)
+	}
+	var writes []string
+	for _, c := range api.calls[before:] {
+		if c.Method != "GET" && !strings.Contains(c.Path, "prolexic-analytics") {
+			writes = append(writes, c.Method+" "+c.Path)
+		}
+	}
+	if want := []string{"POST /network-cloud-firewall/v2/aliases"}; !slices.Equal(writes, want) {
+		t.Errorf("writes = %v, want %v", writes, want)
+	}
+	ncfState.mu.Lock()
+	created := ncfState.AliasCreates
+	ncfState.mu.Unlock()
+	if len(created) != 1 || created[0]["aliasName"] != "block-new" || created[0]["aliasListType"] != "SOURCE" || created[0]["ipVersion"] != "V4" {
+		t.Errorf("create requests = %v", created)
+	}
+	if r := runCLI(t, ncfEnv(api.env()), "verify", "--plan", saved); r.code != 0 {
+		t.Errorf("verify exit = %d: %s%s", r.code, r.stdout, r.stderr)
+	}
+}

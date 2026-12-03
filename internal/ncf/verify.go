@@ -54,16 +54,21 @@ func Verify(ctx context.Context, store Store, p *Plan) (*VerifyResult, error) {
 	if err != nil {
 		return nil, apperr.Wrap(apperr.KindOf(err), err, "list aliases")
 	}
-	byID := make(map[int64]LiveAlias, len(all))
+	byID, byName := make(map[int64]LiveAlias, len(all)), make(map[string]LiveAlias, len(all))
 	for _, l := range all {
-		byID[l.ID] = l
+		byID[l.ID], byName[l.Name] = l, l
 	}
 	for _, ap := range p.Aliases {
 		if ap.DesiredHash == "" {
 			return nil, apperr.New(apperr.Validation, "alias %s has no desiredHash: not a plan this version of prolexic made", ap.Name)
 		}
 		row, ok := byID[ap.ID]
-		if !ok {
+		if ap.Create {
+			// The plan had no id for it: apply created it, by this name.
+			if row, ok = byName[ap.Name]; !ok {
+				return nil, apperr.New(apperr.NotFound, "alias %s isn't listed: the plan creates it, and the apply hasn't", ap.Name)
+			}
+		} else if !ok {
 			return nil, apperr.New(apperr.NotFound, "alias %s (%d) is no longer listed", ap.Name, ap.ID)
 		}
 		live, err := withEntries(ctx, store, row)
@@ -92,7 +97,7 @@ func Verify(ctx context.Context, store Store, p *Plan) (*VerifyResult, error) {
 }
 
 func verifyAlias(ap AliasPlan, live LiveAlias) AliasVerify {
-	v := AliasVerify{Name: ap.Name, ID: ap.ID, ActiveVersion: live.ActiveVersion, ProdVersion: live.ProdVersion,
+	v := AliasVerify{Name: ap.Name, ID: live.ID, ActiveVersion: live.ActiveVersion, ProdVersion: live.ProdVersion,
 		Missing: []string{}, StillLive: []string{}, Live: len(live.Entries), Want: ap.Unchanged + len(ap.Add), Problems: []string{}}
 	key := func(s string) string {
 		if e, err := ParseLive(s); err == nil {

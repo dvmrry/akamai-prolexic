@@ -51,6 +51,10 @@
             },
             "type": "array"
           },
+          "create": {
+            "description": "The alias doesn't exist yet (no id in the file): apply creates it, active on arrival. No deployed rule can use it yet, so it carries no traffic until a rule does. id and activeVersion are empty.",
+            "type": "boolean"
+          },
           "desiredHash": {
             "description": "sha256 over the alias's expected entries after apply (canonical, sorted): verify compares live with it.",
             "type": "string"

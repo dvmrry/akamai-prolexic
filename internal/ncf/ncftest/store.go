@@ -58,6 +58,11 @@ type Store struct {
 	// BeforeCreate runs at the start of CreateVersion (e.g. to simulate a
 	// concurrent writer).
 	BeforeCreate func(*Store)
+	// AccountID is the account a created alias belongs to.
+	AccountID string
+	// TypeLimits overrides the per-type alias limits Limits reports (SOURCE
+	// and DIPA 100, BIG 10); the enabled counts are the store's aliases.
+	TypeLimits map[string]int
 
 	// Calls records method names in order.
 	Calls []string
@@ -368,8 +373,47 @@ func (s *Store) UseInRule(id int64, index int) {
 }
 
 func (s *Store) Limits(context.Context) ([]ncf.Limit, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.record("Limits")
-	return []ncf.Limit{{Type: "SOURCE", Limit: 100}, {Type: "BIG", Limit: 10}, {Type: "DIPA", Limit: 100}}, nil
+	limits := map[string]int{"SOURCE": 100, "BIG": 10, "DIPA": 100}
+	for t, n := range s.TypeLimits {
+		limits[t] = n
+	}
+	var out []ncf.Limit
+	for _, t := range []string{"SOURCE", "BIG", "DIPA"} {
+		l := ncf.Limit{Type: t, Limit: limits[t]}
+		for _, a := range s.aliases {
+			if a.live.Type == t {
+				l.Enabled++
+			}
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+// CreateAlias creates an alias whose version 1 holds entries, active on
+// arrival and used by no deployed rule. A name the store already has is
+// refused as live NCF refuses it (409 ALREADY_EXISTS).
+func (s *Store) CreateAlias(_ context.Context, n ncf.NewAlias) (ncf.LiveAlias, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.record("CreateAlias")
+	if s.Unversioned {
+		return ncf.LiveAlias{}, unsupported
+	}
+	var id int64 = 1
+	for _, a := range s.aliases {
+		if a.live.Name == n.Name {
+			return ncf.LiveAlias{}, &apperr.Error{Kind: apperr.Conflict, Message: fmt.Sprintf("NCF refused the request (HTTP 409): %s already exists", n.Name),
+				Upstream: &apperr.UpstreamDetail{Status: 409, ErrorCode: "ALREADY_EXISTS"}}
+		}
+		id = max(id, a.live.ID+1)
+	}
+	l := ncf.LiveAlias{ID: id, Name: n.Name, Type: n.Type, IPVersion: n.IPVersion, Editable: true, AccountID: s.AccountID, ActiveVersion: "V1"}
+	s.aliases[id] = &alias{live: l, versions: [][]string{slices.Clone(n.Entries)}, unused: true}
+	return s.snapshot(s.aliases[id], false), nil
 }
 
 // Count returns how many times method was called.

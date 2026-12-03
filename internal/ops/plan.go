@@ -45,7 +45,11 @@ func (d *PlanDoc) WriteText(w io.Writer) error {
 			fmt.Fprintf(w, "  %s (%d): no changes; role %s (from %s)\n", al.Name, al.ID, al.Role, al.RoleSource)
 			continue
 		}
-		fmt.Fprintf(w, "~ %s (%d) %s %s, activeVersion %s\n", al.Name, al.ID, al.Type, al.IPVersion, dash(al.ActiveVersion))
+		if al.Create {
+			fmt.Fprintf(w, "+ %s (new) %s %s: creates it, active on arrival; no deployed rule uses it yet\n", al.Name, al.Type, al.IPVersion)
+		} else {
+			fmt.Fprintf(w, "~ %s (%d) %s %s, activeVersion %s\n", al.Name, al.ID, al.Type, al.IPVersion, dash(al.ActiveVersion))
+		}
 		fmt.Fprintf(w, "    role %s (from %s)\n", al.Role, al.RoleSource)
 		if al.Reuse != "" {
 			// NCF refuses a second version with these entries, so apply
@@ -187,6 +191,9 @@ func (d *ApplyDoc) WriteText(w io.Writer) error {
 		version := dash(al.Version)
 		if al.Reused {
 			version += " (reused)"
+		}
+		if al.AliasCreated {
+			version += " (new alias)"
 		}
 		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\t%d\t%d\t%s\n", al.Name, al.ID, al.Status, dash(al.FromVersion), version, len(al.Add), len(al.Remove), toProduction(al))
 	}

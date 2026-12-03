@@ -99,6 +99,14 @@ type Limit struct {
 	Disabled int
 }
 
+// NewAlias is an alias to create, with its first version's entries.
+type NewAlias struct {
+	Name      string
+	Type      string // SOURCE, BIG or DIPA
+	IPVersion string // V4 or V6
+	Entries   []string
+}
+
 // Store is the NCF API as plan and apply need it. The HTTP adapter maps it
 // onto the wire; tests use ncftest.Store.
 //
@@ -112,6 +120,13 @@ type Limit struct {
 //     the outcome. Entries matching an existing version's (active or not)
 //     are refused with an error that errors.Is ErrDuplicateVersion, and
 //     nothing is created.
+//   - CreateAlias creates an alias whose first version holds exactly
+//     entries, active on arrival (the API has no inactive create). No rule
+//     uses a new alias, so it has no production version and carries no
+//     traffic. It returns the alias's list row. It is never retried: on an
+//     ambiguous failure the caller lists aliases, by name (names are unique
+//     in an account). A name the account already has is refused (409
+//     ALREADY_EXISTS, a conflict) and nothing is created.
 //   - Activate makes version the alias's active version; production follows
 //     after a deployment window (ProdVersion).
 //   - A method the API can't serve returns an apperr.NotFound error that says
@@ -122,6 +137,7 @@ type Store interface {
 	ListVersions(ctx context.Context, id int64) ([]AliasVersion, error)
 	GetVersion(ctx context.Context, id int64, version string) (AliasVersion, error)
 	CreateVersion(ctx context.Context, alias LiveAlias, entries []string, comment string) (AliasVersion, error)
+	CreateAlias(ctx context.Context, a NewAlias) (LiveAlias, error)
 	Activate(ctx context.Context, id int64, version string) error
 	Deployment(ctx context.Context) (Deployment, error)
 	Limits(ctx context.Context) ([]Limit, error)
