@@ -47,9 +47,17 @@ func TestPlanDIPAEntriesMustBeAccountSpace(t *testing.T) {
 			[]string{"error dipa_not_own_space protected-dst 192.0.2.200/32"}},
 		{"inside Analytics", func() *ncf.File { return dipaFile("203.0.113.0/26", "198.51.100.160/27") }, analytics, nil},
 		{"inside its own live entries", func() *ncf.File { return dipaFile("203.0.113.0/26", "203.0.113.8/29") }, analytics, nil},
+		// Passes, but the reviewer must see that only the static list vouches:
+		// approving it is a claim that the account holds the prefix.
 		{"inside the static list", func() *ncf.File {
 			f := dipaFile("203.0.113.0/26", "203.0.113.128/25")
 			f.OwnSpace.Prefixes = []string{"203.0.113.128/25"}
+			return f
+		}, analytics, []string{"warning dipa_own_space_static protected-dst 203.0.113.128/25"}},
+		// The static list also holding it doesn't warn when another source does.
+		{"inside Analytics and the static list", func() *ncf.File {
+			f := dipaFile("203.0.113.0/26", "198.51.100.160/27")
+			f.OwnSpace.Prefixes = []string{"198.51.100.128/26"}
 			return f
 		}, analytics, nil},
 		// Wider than any account prefix: not inside one, even if it overlaps.

@@ -387,7 +387,7 @@ func TestNCFRefusalsAreValidation(t *testing.T) {
 				w.WriteHeader(tt.status)
 				w.Write([]byte(`{"errorCode":"` + tt.code + `","message":"refused"}`))
 			})
-			err := c.Do(context.Background(), Request{Method: "POST", Path: "/p", JSON: 1}, nil)
+			err := c.Do(context.Background(), Request{Method: "POST", Path: "/network-cloud-firewall/v2/aliases/101/versions", JSON: 1}, nil)
 			if apperr.KindOf(err) != apperr.Validation || IsAmbiguous(err) || apperr.UpstreamOf(err).ErrorCode != tt.code {
 				t.Errorf("err = %v (kind %s)", err, apperr.KindOf(err))
 			}
@@ -400,5 +400,18 @@ func TestNCFRefusalsAreValidation(t *testing.T) {
 				t.Errorf("IsNotFound(%v) = true", err)
 			}
 		})
+	}
+}
+
+// The refusal codes are NCF's. Another API's 404 with one of them keeps its
+// status kind, so a read that treats a 404 as "nothing here" still does.
+func TestRefusalCodesCountOnlyOnNCFPaths(t *testing.T) {
+	c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(404)
+		w.Write([]byte(`{"errorCode":"PREFIX_NOT_FOUND","message":"no data"}`))
+	})
+	err := c.Do(context.Background(), Request{Method: "GET", Path: "/prolexic-analytics/v2/metrics/example-a"}, nil)
+	if apperr.KindOf(err) != apperr.NotFound || !apperr.IsNotFound(err) {
+		t.Errorf("err = %v (kind %s)", err, apperr.KindOf(err))
 	}
 }

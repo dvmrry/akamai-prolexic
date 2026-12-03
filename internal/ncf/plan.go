@@ -160,7 +160,7 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 	// own space. A DIPA entry is checked against the account as it stands:
 	// what the file is about to add can't vouch for itself.
 	own := slices.Concat(aliasLive, aliasDesired, live.Prefixes)
-	account := slices.Concat(live.Prefixes, aliasLive, staticOwnSpace(f))
+	account := slices.Concat(live.Prefixes, aliasLive)
 	// Without Analytics' protected prefixes the account is only partly known,
 	// so a DIPA entry outside what is known is a warning, not an error.
 	unknown := ""
@@ -252,7 +252,7 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 			continue
 		}
 		if a.Type == "DIPA" {
-			accountChecks(a.Name, ap.Add, account, full.Entries, unknown, add)
+			accountChecks(a.Name, ap.Add, account, staticOwnSpace(f), full.Entries, unknown, add)
 		}
 		ap.RoleSource = roleSource
 		// The side the own-space checks run on. Only a verified derivation
@@ -718,14 +718,16 @@ func jsonSettings(s PlanSettings) string {
 // accountChecks refuses an entry a protected-destination (DIPA) alias is
 // about to gain that no prefix of the account contains: live NCF refuses it
 // (PREFIX_NOT_FOUND) only once apply has started writing. The account's
-// prefixes, as far as prolexic can see them, are account: Prolexic
-// Analytics' protected prefixes, the own-space aliases' live entries and the
-// static list. The alias's own live entries count too: NCF accepted them.
-// Entries already live aren't checked, and nothing the file is about to add
-// vouches, so a change can't approve itself. When unknown says why the
-// account is only partly known (Analytics skipped, or reporting nothing), a
-// miss is a warning.
-func accountChecks(name string, added []Entry, account []OwnSpacePrefix, liveEntries []string, unknown string, add func(Severity, string, string, string, string, ...any)) {
+// prefixes, as far as live sources show them, are account: Prolexic
+// Analytics' protected prefixes and the own-space aliases' live entries. The
+// alias's own live entries count too: NCF accepted them. The static list
+// (ownSpace.prefixes) vouches as well, but only the reviewed file says so,
+// so an entry only it holds is a warning the reviewer reads. Entries already
+// live aren't checked, and nothing the file is about to add vouches, so a
+// change can't approve itself. When unknown says why the account is only
+// partly known (Analytics skipped, or reporting nothing), a miss is a
+// warning.
+func accountChecks(name string, added []Entry, account, static []OwnSpacePrefix, liveEntries []string, unknown string, add func(Severity, string, string, string, string, ...any)) {
 	// inside: p lies wholly in o. Overlapping isn't enough: an entry wider
 	// than the account's prefix covers addresses that aren't the account's.
 	inside := func(p, o netip.Prefix) bool { return o.Bits() <= p.Bits() && o.Contains(p.Addr()) }
@@ -743,6 +745,12 @@ func accountChecks(name string, added []Entry, account []OwnSpacePrefix, liveEnt
 		p := v.Prefix()
 		if slices.ContainsFunc(account, func(o OwnSpacePrefix) bool { return inside(p, o.Prefix) }) ||
 			slices.ContainsFunc(own, func(o netip.Prefix) bool { return inside(p, o) }) {
+			continue
+		}
+		if i := slices.IndexFunc(static, func(o OwnSpacePrefix) bool { return inside(p, o.Prefix) }); i >= 0 {
+			// Only the file says the account holds it: the reviewer approving
+			// the change is the check, so say so where they read.
+			add(Warning, "dipa_own_space_static", name, e.CIDR, "%s is the account's only by ownSpace.prefixes (%s); no live source shows it, so approving this confirms the account holds that prefix", e.CIDR, static[i].Prefix)
 			continue
 		}
 		if unknown != "" {
