@@ -33,6 +33,7 @@ func offline() *ops.Runtime {
 		Bogons: slices.DeleteFunc(slices.Clone(ncf.Bogons), func(p netip.Prefix) bool {
 			return slices.Contains(ncf.DocumentationRanges, p)
 		}),
+		ReservedASNs: slices.DeleteFunc(slices.Clone(ncf.ReservedASNs), func(r ncf.ASNRange) bool { return slices.Contains(ncf.DocumentationASNs, r) }),
 	}
 }
 

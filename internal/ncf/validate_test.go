@@ -9,11 +9,12 @@ import (
 	"time"
 )
 
-// testChecker is the default checker minus the documentation ranges, which
-// synthetic fixtures must use; everything else is real.
+// testChecker is the default checker minus the documentation ranges and AS
+// numbers, which synthetic fixtures must use; everything else is real.
 func testChecker() *Checker {
 	c := NewChecker(time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC))
 	c.Bogons = slices.DeleteFunc(slices.Clone(c.Bogons), func(p netip.Prefix) bool { return slices.Contains(DocumentationRanges, p) })
+	c.ReservedASNs = slices.DeleteFunc(slices.Clone(c.ReservedASNs), func(r ASNRange) bool { return slices.Contains(DocumentationASNs, r) })
 	return c
 }
 
@@ -74,6 +75,7 @@ func TestValidateFindings(t *testing.T) {
 		"error entry block-v4 192.0.2.1/24",
 		"error bogon block-v4 10.1.0.0/16",
 		"error bogon block-v4 100.64.0.0/10",
+		"error count_limit Bad",
 		"error bogon block-v4 0.0.0.0/0",
 		"error own_space block-v4 203.0.113.128/25",
 		"error duplicate_entry block-v4 192.0.2.0/25",
@@ -204,7 +206,8 @@ func TestValidateCountLimits(t *testing.T) {
 		n    int
 		want bool
 	}{
-		{"SOURCE", 50, false}, {"SOURCE", 51, true}, {"DIPA", 0, false}, {"DIPA", 51, true},
+		{"SOURCE", 0, true}, {"SOURCE", 1, false}, {"SOURCE", 50, false}, {"SOURCE", 51, true},
+		{"DIPA", 0, true}, {"DIPA", 1, false}, {"DIPA", 51, true},
 		{"BIG", 51, false}, {"BIG", 50, true},
 	}
 	for _, tt := range tests {
@@ -231,5 +234,33 @@ func TestValidateRefusesLineBreaksAndTabs(t *testing.T) {
 		if i := slices.IndexFunc(fs, func(x Finding) bool { return x.Severity == Error && strings.HasPrefix(x.Message, "ticket ") }); i < 0 {
 			t.Errorf("%q: findings = %v", s, codes(fs))
 		}
+	}
+}
+
+// An entry naming a reserved AS number matches nothing, and NCF refuses it
+// (live: 400 INVALID_ASN for 64500), so validate refuses it first. An
+// unallocated public number stays NCF's call. The default checker is used:
+// testChecker allows the documentation numbers fixtures use.
+func TestValidateReservedASNs(t *testing.T) {
+	tests := []struct {
+		asn      string
+		reserved bool
+	}{
+		{"1", false}, {"23455", false}, {"23456", true}, {"23457", false},
+		{"64495", false}, {"64496", true}, {"64500", true}, {"64511", true}, {"64512", true}, {"65534", true},
+		{"65535", true}, {"65536", true}, {"65551", true}, {"65552", false},
+		{"4199999999", false}, {"4200000000", true}, {"4294967294", true}, {"4294967295", true},
+	}
+	c := NewChecker(time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC))
+	for _, tt := range tests {
+		f := testFile(Alias{Name: "block-asn", ID: 1, Type: "SOURCE", Role: RoleDeny, Entries: entries("ASN::" + tt.asn)})
+		got := slices.ContainsFunc(c.Validate(f, nil), func(x Finding) bool { return x.Code == "asn_reserved" })
+		if got != tt.reserved {
+			t.Errorf("ASN::%s: asn_reserved = %v, want %v", tt.asn, got, tt.reserved)
+		}
+	}
+	f := testFile(Alias{Name: "block-asn", ID: 1, Type: "SOURCE", Role: RoleDeny, Entries: entries("ASN::64500")})
+	if fs := c.Validate(f, nil); len(fs) != 1 || fs[0].Message != "AS64500 is reserved (documentation, 64496–64511): it never originates internet traffic, so no rule can match it" {
+		t.Errorf("findings = %+v", fs)
 	}
 }

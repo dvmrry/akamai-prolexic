@@ -26,6 +26,7 @@ import (
 	"github.com/dvmrry/akamai-prolexic/internal/akamai"
 	"github.com/dvmrry/akamai-prolexic/internal/apperr"
 	"github.com/dvmrry/akamai-prolexic/internal/edgegrid"
+	"github.com/dvmrry/akamai-prolexic/internal/ncf"
 	"github.com/dvmrry/akamai-prolexic/internal/output"
 	"github.com/dvmrry/akamai-prolexic/internal/version"
 )
@@ -40,6 +41,9 @@ type Env struct {
 	// Bogons overrides the bogon list (tests drop the documentation ranges
 	// their fixtures use); nil means ncf.Bogons.
 	Bogons []netip.Prefix
+	// ReservedASNs overrides the reserved AS numbers the same way (tests drop
+	// the documentation ones); nil means ncf.ReservedASNs.
+	ReservedASNs []ncf.ASNRange
 
 	// Transport and Scheme let tests point clients at an httptest server.
 	Transport http.RoundTripper

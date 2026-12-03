@@ -156,6 +156,16 @@ func TestAddRefusesAnEntryPastTheCountLimit(t *testing.T) {
 	}
 }
 
+// Live NCF refuses a version with no entries (400 FIELD_REQUIRED) only once
+// apply is writing, so remove refuses to take an alias's last entry.
+func TestRemoveRefusesTheLastEntry(t *testing.T) {
+	f := desired("192.0.2.0/25")
+	ch, err := checker().RemoveEntries(f, canonical(t, f), ncf.RemoveRequest{Alias: "block-v4", Entries: []string{"192.0.2.0/25"}, Ticket: "SEC-2"})
+	if err != nil || !ch.Blocked() || !slices.Equal(changeCodes(ch.Findings), []string{"error count_limit "}) {
+		t.Errorf("err = %v, blocked = %v, findings = %v", err, ch != nil && ch.Blocked(), changeCodes(ch.Findings))
+	}
+}
+
 // remove's ticket goes in its result, not the file, so add and remove refuse
 // a ticket or reason that isn't one line of visible text themselves.
 func TestAddAndRemoveRefuseAMultiLineTicket(t *testing.T) {

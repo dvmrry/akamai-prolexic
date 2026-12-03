@@ -19,6 +19,7 @@ import (
 func checker() *ncf.Checker {
 	c := ncf.NewChecker(time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC))
 	c.Bogons = slices.DeleteFunc(slices.Clone(c.Bogons), func(p netip.Prefix) bool { return slices.Contains(ncf.DocumentationRanges, p) })
+	c.ReservedASNs = slices.DeleteFunc(slices.Clone(c.ReservedASNs), func(r ncf.ASNRange) bool { return slices.Contains(ncf.DocumentationASNs, r) })
 	return c
 }
 
@@ -165,9 +166,10 @@ func TestPlanLiveFindings(t *testing.T) {
 		}, defaults, []string{"error own_space block-v4 203.0.113.0/24"}},
 		{"own space analytics", func(f *ncf.File, _ *ncftest.Store) {},
 			ncf.PlanOptions{MaxRemovals: 10, LiveOwnSpace: live([]ncf.OwnSpacePrefix{{Prefix: netip.MustParsePrefix("198.51.100.0/24"), Source: "analytics example-a/DC-A"}}, nil)}, []string{"error own_space block-v4 198.51.100.7/32"}},
-		{"removal threshold", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Entries = nil },
+		// Both live entries go (an alias can't be emptied, so one comes in).
+		{"removal threshold", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Entries = entries("198.51.100.9") },
 			ncf.PlanOptions{MaxRemovals: 1, LiveOwnSpace: noLive}, []string{"error removal_threshold block-v4"}},
-		{"removal threshold lifted", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Entries = nil },
+		{"removal threshold lifted", func(f *ncf.File, _ *ncftest.Store) { f.Aliases[0].Entries = entries("198.51.100.9") },
 			ncf.PlanOptions{MaxRemovals: -1, LiveOwnSpace: noLive}, nil},
 		{"count limit", func(f *ncf.File, _ *ncftest.Store) {
 			var es []string

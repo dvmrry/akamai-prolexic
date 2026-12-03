@@ -39,7 +39,7 @@ func (a *app) run(body func(ctx context.Context, args []string) (output.Document
 func (a *app) ops() *ops.Runtime {
 	return &ops.Runtime{
 		ReadClient: a.readClient, WriteClient: a.writeClient,
-		Now: a.env.Now, Sleep: a.env.Sleep, Progress: a.progress, Bogons: a.env.Bogons,
+		Now: a.env.Now, Sleep: a.env.Sleep, Progress: a.progress, Bogons: a.env.Bogons, ReservedASNs: a.env.ReservedASNs,
 	}
 }
 

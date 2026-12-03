@@ -39,6 +39,8 @@ type Runtime struct {
 	// Bogons overrides ncf.Bogons; nil means the default. Tests drop the
 	// documentation ranges their fixtures use.
 	Bogons []netip.Prefix
+	// ReservedASNs overrides ncf.ReservedASNs the same way.
+	ReservedASNs []ncf.ASNRange
 	// Dir is where relative file paths in inputs resolve; empty means the
 	// process's working directory. Documents show paths as given, so a
 	// front can keep them relative (a saved plan then names no local
@@ -133,6 +135,9 @@ func (r *Runtime) checker() *ncf.Checker {
 	c := ncf.NewChecker(r.now())
 	if r.Bogons != nil {
 		c.Bogons = r.Bogons
+	}
+	if r.ReservedASNs != nil {
+		c.ReservedASNs = r.ReservedASNs
 	}
 	return c
 }

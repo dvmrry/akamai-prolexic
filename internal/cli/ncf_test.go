@@ -15,13 +15,14 @@ import (
 	"github.com/dvmrry/akamai-prolexic/internal/ops"
 )
 
-// ncfEnv is env with a fixed date and the documentation ranges allowed,
-// since synthetic fixtures must use them.
+// ncfEnv is env with a fixed date and the documentation ranges and AS
+// numbers allowed, since synthetic fixtures must use them.
 func ncfEnv(env Env) Env {
 	env.Now = func() time.Time { return time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC) }
 	env.Bogons = slices.DeleteFunc(slices.Clone(ncf.Bogons), func(p netip.Prefix) bool {
 		return slices.Contains(ncf.DocumentationRanges, p)
 	})
+	env.ReservedASNs = slices.DeleteFunc(slices.Clone(ncf.ReservedASNs), func(r ncf.ASNRange) bool { return slices.Contains(ncf.DocumentationASNs, r) })
 	return env
 }
 

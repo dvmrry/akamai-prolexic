@@ -47,15 +47,45 @@ var Bogons = mustPrefixes(
 // from the bogon list; nothing else should.
 var DocumentationRanges = mustPrefixes("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32", "3fff::/20")
 
-// Checker runs the checks. The zero value is not usable; use NewChecker.
-type Checker struct {
-	Bogons []netip.Prefix
-	Today  time.Time
+// ASNRange is a range of AS numbers, First to Last inclusive, and its
+// reserved use.
+type ASNRange struct {
+	First, Last uint32
+	Use         string
 }
 
-// NewChecker uses the default bogons and today's date.
+// ReservedASNs is the default list of AS numbers no entry may name: the IANA
+// special-purpose ranges. None originates traffic on the internet, so an
+// entry naming one matches nothing, and NCF refused a documentation one live
+// (400 INVALID_ASN). An unallocated public AS number isn't
+// listed: whether NCF takes one is its call. AS 0 isn't an entry at all
+// (ParseAuthored refuses it).
+var ReservedASNs = []ASNRange{
+	{23456, 23456, "AS_TRANS"},
+	{64496, 64511, "documentation"},
+	{64512, 65534, "private use"},
+	{65535, 65535, "the last 16-bit number"},
+	{65536, 65551, "documentation"},
+	{4200000000, 4294967294, "private use"},
+	{4294967295, 4294967295, "the last 32-bit number"},
+}
+
+// DocumentationASNs are the reserved AS numbers synthetic fixtures use.
+// Tests drop them from the reserved list, as they drop DocumentationRanges
+// from the bogons; nothing else should.
+var DocumentationASNs = []ASNRange{{64496, 64511, "documentation"}, {65536, 65551, "documentation"}}
+
+// Checker runs the checks. The zero value is not usable; use NewChecker.
+type Checker struct {
+	Bogons       []netip.Prefix
+	ReservedASNs []ASNRange
+	Today        time.Time
+}
+
+// NewChecker uses the default bogons and reserved AS numbers, and today's
+// date.
 func NewChecker(now time.Time) *Checker {
-	return &Checker{Bogons: Bogons, Today: dateOf(now)}
+	return &Checker{Bogons: Bogons, ReservedASNs: ReservedASNs, Today: dateOf(now)}
 }
 
 var aliasName = regexp.MustCompile(`^[a-z][a-z0-9_-]{2,49}$`)
@@ -66,8 +96,8 @@ var aliasTypes = []string{"SOURCE", "BIG", "DIPA"}
 // the type, which the file states, so they are checked offline: validate,
 // add and remove catch them before any read.
 var countLimits = map[string][2]int{
-	"SOURCE": {0, 50},
-	"DIPA":   {0, 50},
+	"SOURCE": {1, 50},
+	"DIPA":   {1, 50},
 	"BIG":    {51, 19999},
 }
 
@@ -116,7 +146,13 @@ func (c *Checker) Validate(f *File, raw []byte) []Finding {
 		if !slices.Contains(aliasTypes, a.Type) {
 			add(Error, "alias_type", a.Name, "", "type must be SOURCE, BIG or DIPA, not %q", a.Type)
 		} else if lim := countLimits[a.Type]; len(a.Entries) < lim[0] || len(a.Entries) > lim[1] {
-			add(Error, "count_limit", a.Name, "", "%s aliases hold %d–%d entries; this one would hold %d (if that isn't its type, fix the type)", a.Type, lim[0], lim[1], len(a.Entries))
+			if len(a.Entries) == 0 {
+				// Live NCF refuses a version with no entries (400 FIELD_REQUIRED),
+				// though the spec allows one.
+				add(Error, "count_limit", a.Name, "", "an alias can't be emptied: NCF refuses a version with no entries")
+			} else {
+				add(Error, "count_limit", a.Name, "", "%s aliases hold %d–%d entries; this one would hold %d (if that isn't its type, fix the type)", a.Type, lim[0], lim[1], len(a.Entries))
+			}
 		}
 		if !a.Role.Valid() {
 			add(Error, "alias_role", a.Name, "", "role must be deny, allow or destination, not %q", a.Role)
@@ -200,6 +236,15 @@ func (c *Checker) validateEntries(a Alias, own []netip.Prefix) []Finding {
 		if e.Expires != "" {
 			if d, err := ParseDate(e.Expires); err == nil && d.Before(c.Today) {
 				add(Warning, "expired", key, "expired on %s", e.Expires)
+			}
+		}
+		if v.Kind() == KindASN {
+			if i := slices.IndexFunc(c.ReservedASNs, func(r ASNRange) bool { return r.First <= v.ASN() && v.ASN() <= r.Last }); i >= 0 {
+				r, use := c.ReservedASNs[i], c.ReservedASNs[i].Use
+				if r.First != r.Last {
+					use = fmt.Sprintf("%s, %d–%d", r.Use, r.First, r.Last)
+				}
+				add(Error, "asn_reserved", key, "AS%d is reserved (%s): it never originates internet traffic, so no rule can match it", v.ASN(), use)
 			}
 		}
 		if v.Kind() != KindPrefix {

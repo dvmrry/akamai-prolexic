@@ -101,9 +101,10 @@ A check lives at the lowest layer that has the information. Higher layers may re
 ## Checks
 
 - **Bogons include the documentation ranges.** Synthetic fixtures must use them, so tests drop them from the list through `Env.Bogons`. The binary can't do that.
+- **Reserved AS numbers are refused** (`asn_reserved`): AS_TRANS (23456), documentation (64496–64511, 65536–65551), private use (64512–65534, 4200000000–4294967294), and the last 16- and 32-bit numbers (65535, 4294967295). None originates internet traffic, so an entry naming one matches nothing; live NCF refused 64500 with 400 `INVALID_ASN` only once apply was writing. An unallocated public number is left to NCF. AS 0 isn't an entry at all. As with the bogons, tests drop the documentation numbers through `Env.ReservedASNs`.
 - `GEO::` and `ASN::` are accepted on `SOURCE` and `BIG` aliases (techdocs); `DIPA` holds destination IPs only.
 - The removal threshold is 10 entries per alias per apply. `--max-removals N` raises it and `-1` removes it.
-- The entry-count limits per type (SOURCE and DIPA up to 50, BIG 51 to 19,999; `count_limit`) depend only on the type the file states, so they are offline checks: `validate`, `add` and `remove` catch them before any read.
+- The entry-count limits per type (SOURCE and DIPA 1 to 50, BIG 51 to 19,999; `count_limit`) depend only on the type the file states, so they are offline checks: `validate`, `add` and `remove` catch them before any read. The spec allows a version with no entries, but live NCF refuses one (400 `FIELD_REQUIRED`), so an alias can't be emptied. `FIELD_REQUIRED` isn't a refusal code: with the offline minimum, only a malformed request of ours could draw it, and that is a bug, not the file's fault.
 - There is no per-alias version limit: live NCF v2 states none, and the 10 in the alias list is only the length of its `versions` summary. So there are no version-count warnings; rotation stays an explicit, separate command if it's ever needed.
 - **Own space from Analytics** is the union of `metric-types` FBM `subnets` across all customer names, in use or not. The spec has no field called "protected prefixes", so **verify** that these are the right prefixes. IPv4-mapped prefixes are unmapped, like entries, so they compare with IPv4 entries. A subnet that isn't a prefix is an error (`own_space_unreadable`): it is own space nothing could check against.
   - A customer name with none produces a warning: an empty list means unknown, not "nothing protected".
@@ -141,6 +142,8 @@ A check lives at the lowest layer that has the information. Higher layers may re
 
 - **Rollback depth (deliberate):** a rollback re-activates the version the apply replaced, but doesn't re-verify it (it was live before, and verified by its own apply) or wait for production. An unhealthy deployment after production carries the new versions is reported (exit 5), not rolled back: the fault may not be ours, and the reviewed recovery is `git revert` then apply.
 - Checked against the v2 spec: the BIG upload form has only `aliasName`, `ipVersion` and `file` (no `sourceVersion`, no comment, so BIG versions carry no audit comment); the JSON create's note field is `comments`, at most 255 characters; the version list takes `size` up to 100.
+  - The BIG upload form also has no `isActive`, so a BIG version can't be created inactive: the reason a BIG create may activate on arrival.
+  - v2 can create aliases (JSON for SOURCE and DIPA, multipart for BIG) and delete them (once the alias is disabled and in no rule). The tool does neither. It versions aliases that exist, made in the portal and named in the file by `id`. Creating one would need its own plan step and its own answer to an ambiguous create (resolved by the unique name, as invariant 2 resolves a version). Deleting is irreversible and isn't desired state.
 
 ## add and remove
 

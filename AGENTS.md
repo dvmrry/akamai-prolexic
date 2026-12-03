@@ -26,7 +26,7 @@ This file is for every coding agent (Claude Code reads it through `CLAUDE.md`).
 
 - **Credentials:** EdgeGrid credentials live in `~/.edgerc` or the environment, never in the repo, tests or fixtures. Use synthetic low-entropy `akab-` values in tests (e.g. `akab-xxxxxxxxxxxxxxxx-xxxxxxxxxxxxxxxx`); `.gitleaks.toml` flags realistic ones.
 - **No account data in the repo.**
-  - Fixtures are synthetic: documentation address ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32), documentation ASNs (64496–64511), and names like `example-a` or `A-EXAMPLE`.
+  - Fixtures are synthetic: documentation address ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32), documentation ASNs (64496–64511), and names like `example-a` or `A-EXAMPLE`. The checks refuse documentation ranges and ASNs as entries, so tests drop them from `ncf.Bogons` and `ncf.ReservedASNs` (`DocumentationRanges`, `DocumentationASNs`).
   - `internal/hygiene` fails on globally routable addresses in tracked files.
 - **No invisible characters.** `internal/hygiene` fails on bidi overrides, zero-width and tag characters, variation selectors, a BOM or a CR in any tracked file, and on a non-ASCII Go identifier (a look-alike letter). In Go, write such a character as an escape or a code point, never raw. Retype pasted text rather than trust it.
 - **Login-only API specs** (NCF v2) go in `spec/`, which is gitignored except its README. Never commit them, and never paste their text into tracked files, including code comments, docs and fixtures. Specs from github.com/akamai/akamai-apis (Apache-2.0) are vendored under `api/akamai-apis/` with their licence.
