@@ -548,3 +548,24 @@ func TestCreateAliasThroughTheCLI(t *testing.T) {
 		t.Errorf("verify exit = %d: %s%s", r.code, r.stdout, r.stderr)
 	}
 }
+
+// A DIPA alias holds destination IPs only: add refuses a GEO:: entry in one
+// offline, and writes nothing.
+func TestAddRefusesGeoOnADIPAAlias(t *testing.T) {
+	f, _, err := ncf.Decode(strings.NewReader(desiredFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Aliases = append(f.Aliases, ncf.Alias{Name: "dst", ID: 102, Type: "DIPA", Role: ncf.RoleDestination, Entries: []ncf.Entry{{CIDR: "203.0.113.0/26"}}})
+	b, err := ncf.Canonical(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := writeDesired(t, string(b))
+	r := runCLI(t, ncfEnv(Env{}), "add", "--file", p, "--ticket", "SEC-9", "--reason", "r", "dst", "GEO::US")
+	doc := decode[ops.ChangeDoc](t, r.stdout, "prolexic.change.v1")
+	if r.code != exitCode(apperr.Validation) || doc.Written || readFile(t, p) != string(b) ||
+		!slices.ContainsFunc(doc.Findings, func(x ncf.Finding) bool { return x.Code == "entry_type" && x.Entry == "GEO::US" }) {
+		t.Errorf("exit = %d, doc = %+v", r.code, doc)
+	}
+}

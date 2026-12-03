@@ -101,6 +101,12 @@ var countLimits = map[string][2]int{
 	"BIG":    {51, 19999},
 }
 
+// geoASNTypes are the alias types that accept GEO:: and ASN:: entries.
+// Source-side types only, per techdocs: SOURCE and BIG; DIPA holds
+// destination IPs. Like the count limits, it depends only on the type the
+// file states, so it is checked offline.
+var geoASNTypes = []string{"SOURCE", "BIG"}
+
 // Validate runs the offline checks: no credentials, no network. raw, when
 // non-nil, is the file as read; it must be byte-identical to the canonical
 // form.
@@ -246,6 +252,9 @@ func (c *Checker) validateEntries(a Alias, own []netip.Prefix) []Finding {
 			if d, err := ParseDate(e.Expires); err == nil && d.Before(c.Today) {
 				add(Warning, "expired", key, "expired on %s", e.Expires)
 			}
+		}
+		if v.Kind() != KindPrefix && !slices.Contains(geoASNTypes, a.Type) {
+			add(Error, "entry_type", key, "%s alias %s can't hold GEO:: or ASN:: entries", a.Type, a.Name)
 		}
 		if v.Kind() == KindASN {
 			if i := slices.IndexFunc(c.ReservedASNs, func(r ASNRange) bool { return r.First <= v.ASN() && v.ASN() <= r.Last }); i >= 0 {

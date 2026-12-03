@@ -264,3 +264,16 @@ func TestValidateReservedASNs(t *testing.T) {
 		t.Errorf("findings = %+v", fs)
 	}
 }
+
+// A DIPA alias holds destination IPs only. The type is the file's, so the
+// check is offline: validate, add and remove refuse a GEO:: or ASN:: entry in
+// one before any read.
+func TestValidateGeoASNOnlyOnSourceSideTypes(t *testing.T) {
+	f := testFile(
+		Alias{Name: "dst", ID: 1, Type: "DIPA", Role: RoleDestination, Entries: entries("203.0.113.0/26", "GEO::US", "ASN::64500")},
+		Alias{Name: "block-v4", ID: 2, Type: "SOURCE", Role: RoleDeny, Entries: entries("GEO::US", "ASN::64500")},
+	)
+	if got := codes(testChecker().Validate(f, nil)); !slices.Equal(got, []string{"error entry_type dst GEO::US", "error entry_type dst ASN::64500"}) {
+		t.Errorf("findings = %q", got)
+	}
+}

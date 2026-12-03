@@ -95,11 +95,6 @@ type PlanOptions struct {
 // DefaultMaxRemovals is the removal threshold without --max-removals.
 const DefaultMaxRemovals = 10
 
-// geoASNTypes are the alias types that accept GEO:: and ASN:: entries.
-// Source-side types only, per techdocs: SOURCE and BIG; DIPA holds
-// destination IPs.
-var geoASNTypes = []string{"SOURCE", "BIG"}
-
 // MakePlan validates f offline, then against live. If the offline checks
 // fail, it returns without contacting the API. An error return means the
 // plan couldn't be computed (credentials, upstream); findings are in the
@@ -400,9 +395,7 @@ func (c *Checker) liveChecks(a Alias, l LiveAlias, ap *AliasPlan, own []OwnSpace
 				}
 			}
 		case KindGeo, KindASN:
-			if !slices.Contains(geoASNTypes, l.Type) {
-				add(Error, "entry_type", a.Name, key, "%s alias %s can't hold GEO:: or ASN:: entries", l.Type, a.Name)
-			}
+			// Whether the type holds them is an offline check (validateEntries).
 			if src, ours := ownASNs[v.ASN()]; ours && v.Kind() == KindASN && a.DenySide() {
 				add(Error, "own_space", a.Name, key, "deny entry %s is our own AS (%s): it would block our own network", key, src)
 			}
