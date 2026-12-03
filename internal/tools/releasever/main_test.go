@@ -64,6 +64,18 @@ func TestDecideNeedsNotes(t *testing.T) {
 
 // The real thing: what git reports for each kind of change.
 func TestRunAgainstARepository(t *testing.T) {
+	// A git hook exports GIT_DIR (and more) to what it runs, so under the
+	// pre-push hook these tests inherit it. Left in place, the git init below
+	// re-initialises the repository being pushed, which sets core.bare for
+	// every checkout of it, and the commits go there too.
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "GIT_") {
+			t.Setenv(k, "") // restores the value after the test
+			if err := os.Unsetenv(k); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	dir := t.TempDir()
 	t.Chdir(dir)
 	sh := func(args ...string) string {
