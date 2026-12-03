@@ -161,6 +161,15 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 	// what the file is about to add can't vouch for itself.
 	own := slices.Concat(aliasLive, aliasDesired, live.Prefixes)
 	account := slices.Concat(live.Prefixes, aliasLive, staticOwnSpace(f))
+	// Without Analytics' protected prefixes the account is only partly known,
+	// so a DIPA entry outside what is known is a warning, not an error.
+	unknown := ""
+	switch {
+	case opts.SkipLiveOwnSpace:
+		unknown = "Prolexic Analytics was skipped"
+	case len(live.Prefixes) == 0:
+		unknown = "Prolexic Analytics reported no protected prefixes"
+	}
 	p.Checks.OwnSpace = summariseOwnSpace(staticOwnSpace(f), own)
 	ownASNs := map[uint32]string{}
 	for _, a := range live.ASNs {
@@ -243,7 +252,7 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 			continue
 		}
 		if a.Type == "DIPA" {
-			accountChecks(a.Name, ap.Add, account, full.Entries, opts.SkipLiveOwnSpace, add)
+			accountChecks(a.Name, ap.Add, account, full.Entries, unknown, add)
 		}
 		ap.RoleSource = roleSource
 		// The side the own-space checks run on. Only a verified derivation
@@ -449,15 +458,17 @@ func withEntries(ctx context.Context, store Store, l LiveAlias) (LiveAlias, erro
 // (ErrDuplicateVersion), so apply activates it instead: a revert to an
 // earlier entry set, or a retry after a failed apply.
 //
-// A version listing fewer entries than the desired set can't hold it and
-// isn't read, so a BIG alias's history isn't read whole. The count is as
-// stored: normalising only merges entries, so a version listing more may
-// still match (one entry spelled twice) and is read.
+// The plan doesn't read a version listing fewer entries than the desired set:
+// it can't hold them. The count is as stored, and normalising only merges
+// entries, so a version listing more may still match (one entry spelled
+// twice) and is read. That spares a BIG alias's smaller versions, not its
+// larger ones: a removal reads every older version that listed more.
 //
 // The plan treats a version it can't read as not reusable: an old version
 // mustn't stop a plan, and if it does match, NCF refuses the create and
-// apply looks again. That second look (strict) fails instead, since it would
-// otherwise report that no version matches when one couldn't be read.
+// apply looks again. That second look (strict) reads every version, whatever
+// its listed count (a wrong count must not hide the version NCF says exists),
+// and fails on one it can't read rather than report that none matches.
 func reusable(ctx context.Context, store Store, ap AliasPlan, strict bool) (string, error) {
 	versions, err := store.ListVersions(ctx, ap.ID)
 	if err != nil {
@@ -467,7 +478,7 @@ func reusable(ctx context.Context, store Store, ap AliasPlan, strict bool) (stri
 		if v.Active || v.Version == ap.ActiveVersion {
 			continue
 		}
-		if v.EntriesCount >= 0 && v.EntriesCount < len(ap.desired) {
+		if !strict && v.EntriesCount >= 0 && v.EntriesCount < len(ap.desired) {
 			continue
 		}
 		got, err := store.GetVersion(ctx, ap.ID, v.Version)
@@ -711,9 +722,10 @@ func jsonSettings(s PlanSettings) string {
 // Analytics' protected prefixes, the own-space aliases' live entries and the
 // static list. The alias's own live entries count too: NCF accepted them.
 // Entries already live aren't checked, and nothing the file is about to add
-// vouches, so a change can't approve itself. With Analytics skipped, the
-// account is only partly known, so a miss is a warning.
-func accountChecks(name string, added []Entry, account []OwnSpacePrefix, liveEntries []string, skipped bool, add func(Severity, string, string, string, string, ...any)) {
+// vouches, so a change can't approve itself. When unknown says why the
+// account is only partly known (Analytics skipped, or reporting nothing), a
+// miss is a warning.
+func accountChecks(name string, added []Entry, account []OwnSpacePrefix, liveEntries []string, unknown string, add func(Severity, string, string, string, string, ...any)) {
 	// inside: p lies wholly in o. Overlapping isn't enough: an entry wider
 	// than the account's prefix covers addresses that aren't the account's.
 	inside := func(p, o netip.Prefix) bool { return o.Bits() <= p.Bits() && o.Contains(p.Addr()) }
@@ -733,10 +745,10 @@ func accountChecks(name string, added []Entry, account []OwnSpacePrefix, liveEnt
 			slices.ContainsFunc(own, func(o netip.Prefix) bool { return inside(p, o) }) {
 			continue
 		}
-		if skipped {
-			add(Warning, "dipa_own_space_unchecked", name, e.CIDR, "%s is in no prefix prolexic knows to be the account's, and Prolexic Analytics was skipped, so its protected prefixes weren't checked; NCF refuses an entry outside the account (PREFIX_NOT_FOUND)", e.CIDR)
+		if unknown != "" {
+			add(Warning, "dipa_own_space_unchecked", name, e.CIDR, "%s is in no prefix prolexic knows to be the account's, and %s, so it wasn't checked against them; NCF refuses an entry outside the account (PREFIX_NOT_FOUND)", e.CIDR, unknown)
 			continue
 		}
-		add(Error, "dipa_not_own_space", name, e.CIDR, "%s is in none of the account's prefixes (Prolexic Analytics protected prefixes, the own-space aliases' live entries, this alias's live entries, ownSpace.prefixes), so NCF would refuse it (PREFIX_NOT_FOUND); if the prefix is the account's, add it to ownSpace.prefixes", e.CIDR)
+		add(Error, "dipa_not_own_space", name, e.CIDR, "%s is in none of the account's prefixes (Prolexic Analytics protected prefixes, the own-space aliases' live entries, this alias's live entries, ownSpace.prefixes), so NCF would refuse it (PREFIX_NOT_FOUND); if the prefix is the account's, add it to ownSpace.prefixes (one prefix must hold it whole: an aggregate of several of the account's prefixes needs its own)", e.CIDR)
 	}
 }

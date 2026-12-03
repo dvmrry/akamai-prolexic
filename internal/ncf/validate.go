@@ -116,7 +116,7 @@ func (c *Checker) Validate(f *File, raw []byte) []Finding {
 		if !slices.Contains(aliasTypes, a.Type) {
 			add(Error, "alias_type", a.Name, "", "type must be SOURCE, BIG or DIPA, not %q", a.Type)
 		} else if lim := countLimits[a.Type]; len(a.Entries) < lim[0] || len(a.Entries) > lim[1] {
-			add(Error, "count_limit", a.Name, "", "%s aliases hold %d–%d entries; this one would hold %d", a.Type, lim[0], lim[1], len(a.Entries))
+			add(Error, "count_limit", a.Name, "", "%s aliases hold %d–%d entries; this one would hold %d (if that isn't its type, fix the type)", a.Type, lim[0], lim[1], len(a.Entries))
 		}
 		if !a.Role.Valid() {
 			add(Error, "alias_role", a.Name, "", "role must be deny, allow or destination, not %q", a.Role)

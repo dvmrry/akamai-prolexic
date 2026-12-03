@@ -287,3 +287,47 @@ func TestPlanSkipsAnUnreadableOldVersion(t *testing.T) {
 		t.Errorf("err = %v, calls %v", err, s.Calls)
 	}
 }
+
+// Another writer creating and activating the desired set between apply's
+// token check and its create: NCF refuses the create as a duplicate of the
+// now active version. That is a concurrent writer (exit 8), not a refusal
+// to raise with Akamai.
+func TestApplyDuplicateOfAVersionActivatedMeanwhileIsAConflict(t *testing.T) {
+	s := world()
+	s.BeforeCreate = func(s *ncftest.Store) { s.ActivateNow(101, "192.0.2.0/25") }
+	_, err := apply(t, s, desired("192.0.2.0/25"), nil)
+	if apperr.KindOf(err) != apperr.Conflict || s.Count("Activate") != 0 {
+		t.Errorf("err = %v (%s), calls %v", err, apperr.KindOf(err), s.Calls)
+	}
+}
+
+// countHook lists every version with entriesCount 0, as a wrong live count would.
+type countHook struct{ *ncftest.Store }
+
+func (h countHook) ListVersions(ctx context.Context, id int64) ([]ncf.AliasVersion, error) {
+	vs, err := h.Store.ListVersions(ctx, id)
+	for i := range vs {
+		vs[i].EntriesCount = 0
+	}
+	return vs, err
+}
+
+// A wrong listed count hides the matching version from the plan; when NCF
+// then refuses the create as a duplicate, apply's second look reads every
+// version and finds it.
+func TestApplyStrictLookIgnoresListedCounts(t *testing.T) {
+	s := world()
+	v := s.AddVersion(101, "192.0.2.0/25")
+	read := countHook{s}
+	f := desired("192.0.2.0/25")
+	p := plan(t, read, f, defaults)
+	if p.Aliases[0].Reuse != "" {
+		t.Fatalf("plan reuse = %q; the hook should hide %s from it", p.Aliases[0].Reuse, v)
+	}
+	_, res, err := checker().Apply(context.Background(), read, s, f, nil, ncf.ApplyOptions{
+		PlanOptions: defaults, Reviewed: p, Now: time.Now, Sleep: func(context.Context, time.Duration) error { return nil },
+	})
+	if err != nil || res.Aliases[0].Version != v || !res.Aliases[0].Reused {
+		t.Errorf("err = %v, result = %+v; want %s reused", err, res, v)
+	}
+}

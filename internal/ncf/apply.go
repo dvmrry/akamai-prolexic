@@ -483,6 +483,11 @@ func (c *Checker) createVerified(ctx context.Context, read, write Store, ap Alia
 			return prepared{}, apperr.Wrap(apperr.KindOf(ferr), ferr, "create a version of %s: refused as a duplicate (%v), and looking for the version it duplicates failed", ap.Name, err)
 		}
 		if v == "" {
+			// The version it duplicates may be one another writer activated
+			// since the token check: that is a conflict, not a refusal.
+			if now, aerr := activeVersion(ctx, read, ap.ID); aerr == nil && now != ap.ActiveVersion {
+				return prepared{}, apperr.New(apperr.Conflict, "%s changed during this apply (activeVersion %q, now %q): another writer activated these entries; re-plan", ap.Name, ap.ActiveVersion, now)
+			}
 			return prepared{}, apperr.Wrap(apperr.KindOf(err), err, "create a version of %s: refused as a duplicate, but no inactive version holds the desired entries", ap.Name)
 		}
 		return reuse(ctx, read, ap, v)

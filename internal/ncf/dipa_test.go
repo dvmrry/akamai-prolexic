@@ -60,6 +60,9 @@ func TestPlanDIPAEntriesMustBeAccountSpace(t *testing.T) {
 		{"Analytics skipped", func() *ncf.File { return dipaFile("203.0.113.0/26", "192.0.2.200/32") },
 			ncf.PlanOptions{MaxRemovals: ncf.DefaultMaxRemovals, SkipLiveOwnSpace: true},
 			[]string{"warning own_space_analytics_skipped", "warning dipa_own_space_unchecked protected-dst 192.0.2.200/32"}},
+		// No protected prefixes at all: the account is unknown, not empty.
+		{"Analytics reports none", func() *ncf.File { return dipaFile("203.0.113.0/26", "192.0.2.200/32") }, defaults,
+			[]string{"warning dipa_own_space_unchecked protected-dst 192.0.2.200/32"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
