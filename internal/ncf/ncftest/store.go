@@ -313,7 +313,7 @@ func (s *Store) CreateVersion(_ context.Context, l ncf.LiveAlias, entries []stri
 	}
 	source := l.ActiveVersion
 	if a.live.Type == "BIG" {
-		comment, source = "", "" // the multipart upload carries neither
+		comment = "" // the multipart upload has no comment; it carries sourceVersion, which live records
 	}
 	a.meta = append(a.meta, ncf.AliasVersion{Comment: comment, Source: source})
 	v := versionID(len(a.versions))

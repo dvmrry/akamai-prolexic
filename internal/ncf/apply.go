@@ -102,9 +102,10 @@ type AliasApply struct {
 //     entries; re-read it and compare. A version that doesn't match is left
 //     inactive. A create that failed ambiguously is never retried: the
 //     version list proves whether it landed.
-//  2. create each alias the file gives no id (active on arrival, used by no
-//     rule), then activate every created version, only once all of them
-//     verified.
+//     Aliases the file gives no id are created after the SOURCE and DIPA
+//     versions and before the BIG uploads (active on arrival either way, but
+//     no rule uses a new alias).
+//  2. activate every created version, only once all of them verified.
 //  3. wait until production carries every new version and the ACL
 //     deployment shows no failed rules, or the timeout passes.
 //
@@ -141,11 +142,18 @@ func (c *Checker) Apply(ctx context.Context, read, write Store, f *File, raw []b
 		return plan, nil, apperr.New(apperr.Drift, "the plan digest moved (reviewed %s, now %s); nothing applied: live changed, or this apply runs different checks from the reviewed plan; re-plan and review", opts.Reviewed.Digest, plan.Digest)
 	}
 
+	// Phase 1 in three steps, in rising order of what each makes live:
+	// SOURCE and DIPA versions are created inactive; a new alias is active
+	// but used by no rule; a BIG upload goes live on arrival. So a refused
+	// create stops the apply before any BIG upload.
 	r := newApplyRun(c, read, write, plan, opts)
-	if err := r.create(ctx); err != nil {
+	if err := r.create(ctx, false); err != nil {
 		return plan, r.res, err
 	}
 	if err := r.createAliases(ctx); err != nil {
+		return plan, r.res, err
+	}
+	if err := r.create(ctx, true); err != nil {
 		return plan, r.res, err
 	}
 	if err := r.activate(ctx); err != nil {
@@ -228,12 +236,12 @@ func (r *applyRun) failAndRollBack(ctx context.Context, i int, err error) error 
 }
 
 // create is phase 1: create and verify each changed alias's version
-// (invariants 2 and 4). A failure rolls back every version this apply already
-// saw go live on upload.
-func (r *applyRun) create(ctx context.Context) error {
+// (invariants 2 and 4), for the BIG aliases or for the others. A failure
+// rolls back every version this apply already saw go live on upload.
+func (r *applyRun) create(ctx context.Context, big bool) error {
 	for _, i := range r.todo {
-		if r.plan.Aliases[i].Create {
-			continue // created at the start of phase 2 (createAliases)
+		if ap := r.plan.Aliases[i]; ap.Create || (ap.Type == "BIG") != big {
+			continue // an alias to create is createAliases' job
 		}
 		made, err := r.c.createVerified(ctx, r.read, r.write, r.plan.Aliases[i], r.comment)
 		v := made.version
@@ -486,6 +494,7 @@ func (c *Checker) createVerified(ctx context.Context, read, write Store, ap Alia
 	}
 
 	created, err := write.CreateVersion(ctx, cur, ap.desired, comment)
+	inferred := false // the version came from the list, not from a response
 	switch {
 	case err == nil:
 	case errors.Is(err, ErrDuplicateVersion):
@@ -512,12 +521,24 @@ func (c *Checker) createVerified(ctx context.Context, read, write Store, ap Alia
 		if err != nil {
 			return prepared{}, err
 		}
+		inferred = true
 	}
 	v := created.Version
 
-	got, err := read.GetVersion(ctx, ap.ID, v)
+	got, err := read.GetVersion(context.WithoutCancel(ctx), ap.ID, v)
 	if err == nil && SameEntries(got.Entries, ap.desired) {
 		return prepared{version: v, active: created.Active || got.Active}, nil
+	}
+	if inferred && ap.Type == "BIG" {
+		// A SOURCE or DIPA version in the list carries this apply's comment,
+		// which proves it ours. A BIG one has none: its entries are the only
+		// proof, since another writer's upload from the same source passes
+		// landed's check. Without that proof a rollback could undo their
+		// change.
+		if err == nil {
+			return prepared{}, apperr.New(apperr.Conflict, "create a version of %s: unknown whether it landed, and the one new version (%s) holds other entries; someone else is writing; it was left as it is", ap.Name, v)
+		}
+		return prepared{}, apperr.Wrap(apperr.Upstream, err, "create a version of %s: unknown whether it landed, and the one new version (%s) couldn't be read to tell whether it is this apply's; it was left as it is: check it by hand", ap.Name, v)
 	}
 	// A BIG upload may go live on arrival; when that can't be confirmed either
 	// way, treat it as live, so a failure puts the replaced version back.
@@ -670,10 +691,12 @@ func landed(ctx context.Context, read Store, ap AliasPlan, before []AliasVersion
 	case 0:
 		return AliasVersion{}, apperr.Wrap(apperr.Upstream, cause, "create a version of %s: it did not land; safe to re-run", ap.Name)
 	case 1:
-		// A SOURCE or DIPA version we created carries our comment and source;
-		// one that doesn't is another writer's. BIG uploads carry no marker,
-		// so for them entry verification is the only check.
-		if v := fresh[0]; ap.Type != "BIG" && (v.Comment != comment || v.Source != ap.ActiveVersion) {
+		// A version this apply created derives from the planned active
+		// version, and a SOURCE or DIPA one carries our comment too: one that
+		// doesn't is another writer's. A BIG upload has no comment, but live
+		// records its sourceVersion. Another writer's version from the same
+		// source passes this; the caller's entry check catches it.
+		if v := fresh[0]; v.Source != ap.ActiveVersion || (ap.Type != "BIG" && v.Comment != comment) {
 			return AliasVersion{}, apperr.New(apperr.Conflict, "create a version of %s: unknown whether it landed, and the one new version (%s) isn't this apply's; someone else is writing", ap.Name, v.Version)
 		}
 		return fresh[0], nil

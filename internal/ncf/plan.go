@@ -203,7 +203,7 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 		var full LiveAlias
 		create := false
 		if a.ID == 0 {
-			l, isNew, ok, err := c.newAlias(ctx, store, f, a, byName, dupNames, add)
+			l, isNew, ok, err := c.newAlias(ctx, store, f, a, all, add)
 			switch {
 			case err != nil:
 				return nil, err
@@ -688,7 +688,15 @@ func crossAliasMoves(aliases []AliasPlan, add func(Severity, string, string, str
 				if to.Name == from.Name || !deny(to) {
 					continue
 				}
-				if i := slices.IndexFunc(to.Add, func(e Entry) bool { return covers(r.CIDR, e.CIDR) }); i >= 0 {
+				i := slices.IndexFunc(to.Add, func(e Entry) bool { return covers(r.CIDR, e.CIDR) })
+				if i >= 0 && to.RoleSource == RoleFromFile {
+					// No deployed rule uses the alias gaining it (a new alias never
+					// is): it blocks nothing, so this isn't a window two applies
+					// close.
+					add(Warning, "cross_alias_move", from.Name, r.CIDR,
+						"%s leaves %s while %s gains %s, but no deployed rule uses %s: once applied, it doesn't block %s until a rule does",
+						r.CIDR, from.Name, to.Name, to.Add[i].CIDR, to.Name, to.Add[i].CIDR)
+				} else if i >= 0 {
 					add(Warning, "cross_alias_move", from.Name, r.CIDR,
 						"%s leaves %s while %s gains %s: aliases activate one at a time, so for a moment neither blocks it; to avoid that, apply the addition first, then the removal",
 						r.CIDR, from.Name, to.Name, to.Add[i].CIDR)

@@ -15,9 +15,10 @@ import (
 // create activates on arrival (the API has no inactive create), but no
 // deployed rule can use an alias that didn't exist when the rules were
 // deployed: a new alias carries no traffic until someone writes a rule for
-// it. So apply creates aliases once every version is verified and before any
-// activation, and a failed apply leaves a created alias in place (its only
-// undo would be a delete); the next plan adopts it.
+// it. So apply creates aliases once every SOURCE and DIPA version verified,
+// and before any BIG upload (live on arrival) or activation. A failed apply
+// leaves a created alias in place (its only undo would be a delete); the
+// next plan adopts it.
 
 // newAlias resolves an alias the file gives no id. If no live alias has its
 // name, the plan creates it: l is the alias as it will be, and isNew is set.
@@ -26,25 +27,48 @@ import (
 // plan manages it as that alias, and warns that the file should name its
 // id. Anything else is an error, since the file would take over an alias it
 // didn't describe. ok is false when a finding stops the alias's plan.
-func (c *Checker) newAlias(ctx context.Context, store Store, f *File, a Alias, byName map[string]LiveAlias, dupNames map[string]bool, add func(Severity, string, string, string, string, ...any)) (l LiveAlias, isNew, ok bool, err error) {
-	live, exists := byName[a.Name]
-	if !exists {
-		return LiveAlias{Name: a.Name, Type: a.Type, IPVersion: a.IPVersion, Editable: true, AccountID: f.AccountID}, true, true, nil
+//
+// Names clash whatever their case: NCF may compare them so, and rules match
+// them so. Only an exact match is adopted.
+//
+// A create request carries no account, so whichever account the credentials
+// reach gets the alias, for good. The plan creates only when every live
+// alias the list shows is the file's account's.
+func (c *Checker) newAlias(ctx context.Context, store Store, f *File, a Alias, all []LiveAlias, add func(Severity, string, string, string, string, ...any)) (l LiveAlias, isNew, ok bool, err error) {
+	var named []LiveAlias
+	accounts := map[string]bool{}
+	for _, l := range all {
+		if strings.EqualFold(l.Name, a.Name) {
+			named = append(named, l)
+		}
+		if l.AccountID != "" {
+			accounts[l.AccountID] = true
+		}
 	}
-	if dupNames[a.Name] {
+	switch {
+	case len(named) > 1:
 		add(Error, "alias_exists", a.Name, "", "the file creates %s, but more than one live alias has that name; give the file the id of the one it means", a.Name)
 		return LiveAlias{}, false, false, nil
-	}
-	same := live.Type == a.Type && live.IPVersion == a.IPVersion && live.Editable &&
-		(f.AccountID == "" || live.AccountID == "" || live.AccountID == f.AccountID)
-	if same {
-		full, err := withEntries(ctx, store, live)
-		if err != nil {
-			return LiveAlias{}, false, false, apperr.Wrap(apperr.KindOf(err), err, "get alias %s", a.Name)
+	case len(named) == 1 && named[0].Name != a.Name:
+		add(Error, "alias_exists", a.Name, "", "the file creates %s, but alias %d is named %s, which differs only in case; to manage it, give the file its id and name, or else rename this one", a.Name, named[0].ID, named[0].Name)
+		return LiveAlias{}, false, false, nil
+	case len(named) == 0:
+		switch {
+		case len(accounts) == 0:
+			add(Error, "account_unverified", a.Name, "", "no live alias names an account, so prolexic can't confirm that these credentials reach %s; a create carries no account and can't be undone: create the first alias in Control Center", f.AccountID)
+			return LiveAlias{}, false, false, nil
+		case len(accounts) > 1 || !accounts[f.AccountID]:
+			add(Error, "account_mismatch", a.Name, "", "these credentials reach %s, not %s: creating %s would put it there for good", strings.Join(slices.Sorted(maps.Keys(accounts)), ", "), f.AccountID, a.Name)
+			return LiveAlias{}, false, false, nil
 		}
-		same = SameEntries(full.Entries, authored(a))
+		return LiveAlias{Name: a.Name, Type: a.Type, IPVersion: a.IPVersion, Editable: true, AccountID: f.AccountID}, true, true, nil
 	}
-	if !same {
+	live := named[0]
+	same, err := describes(ctx, store, live, a)
+	if err != nil {
+		return LiveAlias{}, false, false, err
+	}
+	if !same || (f.AccountID != "" && live.AccountID != "" && live.AccountID != f.AccountID) {
 		add(Error, "alias_exists", a.Name, "", "the file creates %s, but alias %d already has that name (%s %s) and doesn't hold what the file describes; to manage it, give the file its id, or else rename this one", a.Name, live.ID, live.Type, live.IPVersion)
 		return LiveAlias{}, false, false, nil
 	}
@@ -87,10 +111,9 @@ func aliasLimits(ctx context.Context, store Store, creates map[string][]string, 
 	}
 }
 
-// createAliases starts phase 2: it creates each alias the plan creates. A
-// failure rolls back what this apply made live (BIG uploads and nothing
-// else, since nothing is activated yet), and leaves the aliases already
-// created in place.
+// createAliases creates each alias the plan creates, in phase 1 after the
+// SOURCE and DIPA versions verify and before any BIG upload, so nothing is
+// live yet. A failure leaves the aliases already created in place.
 func (r *applyRun) createAliases(ctx context.Context) error {
 	for _, i := range r.todo {
 		if !r.plan.Aliases[i].Create {
@@ -120,7 +143,7 @@ func createAlias(ctx context.Context, read, write Store, ap AliasPlan) (LiveAlia
 	if err != nil {
 		return LiveAlias{}, apperr.Wrap(apperr.KindOf(err), err, "re-read the alias list before creating %s", ap.Name)
 	}
-	if slices.ContainsFunc(all, func(l LiveAlias) bool { return l.Name == ap.Name }) {
+	if slices.ContainsFunc(all, func(l LiveAlias) bool { return strings.EqualFold(l.Name, ap.Name) }) {
 		return LiveAlias{}, apperr.New(apperr.Conflict, "an alias named %s was created since the plan; nothing was created; re-plan", ap.Name)
 	}
 	created, err := write.CreateAlias(ctx, NewAlias{Name: ap.Name, Type: ap.Type, IPVersion: ap.IPVersion, Entries: ap.desired})
@@ -137,19 +160,26 @@ func createAlias(ctx context.Context, read, write Store, ap AliasPlan) (LiveAlia
 	}
 	// The list row carries the active version: verify that it holds exactly
 	// the desired entries.
+	// Read past a cancelled context: the create may have landed, and what
+	// the result claims depends on these reads.
+	ctx = context.WithoutCancel(ctx)
 	row, err := listed(ctx, read, created.ID)
 	if err == nil {
 		var got AliasVersion
 		if got, err = read.GetVersion(ctx, row.ID, row.ActiveVersion); err == nil && SameEntries(got.Entries, ap.desired) {
 			return row, nil
 		}
-		if err == nil && inferred {
-			// A create carries no marker, so its entries are the only proof
-			// that the alias that appeared is this apply's.
-			return LiveAlias{}, apperr.New(apperr.Conflict, "create alias %s: unknown whether it landed, and alias %d that appeared by that name holds other entries; someone else created it", ap.Name, row.ID)
-		}
 	} else {
 		row = created
+	}
+	if inferred {
+		// A create carries no marker, so its entries are the only proof that
+		// the alias that appeared is this apply's. Without them, it isn't
+		// claimed: no id is returned.
+		if err == nil {
+			return LiveAlias{}, apperr.New(apperr.Conflict, "create alias %s: unknown whether it landed, and alias %d that appeared by that name holds other entries; someone else created it", ap.Name, row.ID)
+		}
+		return LiveAlias{}, apperr.Wrap(apperr.Upstream, err, "create alias %s: unknown whether it landed, and alias %d that appeared by that name couldn't be read to tell whether it is this apply's; check it by hand", ap.Name, row.ID)
 	}
 	why := "doesn't hold the desired entries"
 	if err != nil {
@@ -168,14 +198,14 @@ func landedAlias(ctx context.Context, read Store, ap AliasPlan, cause error) (Li
 	}
 	var found []LiveAlias
 	for _, l := range all {
-		if l.Name == ap.Name {
+		if strings.EqualFold(l.Name, ap.Name) { // names clash whatever their case
 			found = append(found, l)
 		}
 	}
 	switch {
 	case len(found) == 0:
 		return LiveAlias{}, apperr.Wrap(apperr.Upstream, cause, "create alias %s: it did not land; safe to re-run", ap.Name)
-	case len(found) > 1 || found[0].Type != ap.Type || found[0].IPVersion != ap.IPVersion:
+	case len(found) > 1 || found[0].Name != ap.Name || found[0].Type != ap.Type || found[0].IPVersion != ap.IPVersion:
 		return LiveAlias{}, apperr.New(apperr.Conflict, "create alias %s: unknown whether it landed, and the alias by that name isn't the one planned (%s %s); someone else created it", ap.Name, found[0].Type, found[0].IPVersion)
 	}
 	return found[0], nil
@@ -194,4 +224,43 @@ func (r *applyRun) createdNote() string {
 		return ""
 	}
 	return fmt.Sprintf("created %s, which stay%s: no rule uses them, so they carry no traffic; the next plan adopts them, and the file should name their ids", strings.Join(names, ", "), map[bool]string{true: "s", false: ""}[len(names) == 1])
+}
+
+// createdID is the id of the live alias an id-less file alias names, for
+// export: 0 when none has its name (it is still to be created). One that
+// isn't exactly what the file describes (name, type, IP version, entries) is
+// refused, as the plan refuses it (alias_exists).
+func createdID(ctx context.Context, store Store, all []LiveAlias, a Alias) (int64, error) {
+	var named []LiveAlias
+	for _, l := range all {
+		if strings.EqualFold(l.Name, a.Name) {
+			named = append(named, l)
+		}
+	}
+	if len(named) == 0 {
+		return 0, nil
+	}
+	l := named[0]
+	same, err := describes(ctx, store, l, a)
+	if err != nil {
+		return 0, err
+	}
+	if len(named) > 1 || !same {
+		return 0, apperr.New(apperr.Validation, "alias %s has no id, and alias %d by that name isn't what the file describes; to manage it, give the file its id, or else rename this one", a.Name, l.ID)
+	}
+	return l.ID, nil
+}
+
+// describes reports whether live alias l is exactly the one file alias a
+// describes: its name (case and all), type, IP version and entries, and
+// editable. Only such an alias is taken for a's when a has no id.
+func describes(ctx context.Context, store Store, l LiveAlias, a Alias) (bool, error) {
+	if l.Name != a.Name || l.Type != a.Type || l.IPVersion != a.IPVersion || !l.Editable {
+		return false, nil
+	}
+	full, err := withEntries(ctx, store, l)
+	if err != nil {
+		return false, apperr.Wrap(apperr.KindOf(err), err, "get alias %s", a.Name)
+	}
+	return SameEntries(full.Entries, authored(a)), nil
 }

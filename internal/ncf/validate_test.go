@@ -277,3 +277,13 @@ func TestValidateGeoASNOnlyOnSourceSideTypes(t *testing.T) {
 		t.Errorf("findings = %q", got)
 	}
 }
+
+// ipVersion is checked for invisible characters like every other field, so
+// a pasted zero-width space reads as one, not as a wrong IP version (review
+// of PR 10, #8).
+func TestValidateInvisibleIPVersion(t *testing.T) {
+	f := testFile(Alias{Name: "block-new", Type: "SOURCE", IPVersion: "V4\u200b", Role: RoleDeny, Entries: entries("192.0.2.0/25")})
+	if got := codes(testChecker().Validate(f, nil)); !slices.Contains(got, "error invisible_character block-new") {
+		t.Errorf("findings = %q", got)
+	}
+}

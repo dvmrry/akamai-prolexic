@@ -131,13 +131,26 @@ func Export(ctx context.Context, store Store, existing *File, opts ExportOptions
 	} else {
 		f = *existing
 		f.OwnSpace.Aliases = slices.Clone(existing.OwnSpace.Aliases)
-		for _, al := range f.Aliases {
+		f.Aliases = slices.Clone(existing.Aliases)
+		for i, al := range f.Aliases {
+			if al.ID == 0 {
+				// An alias to create, or one created since: resolve it by name, as
+				// the plan does, and write its id once it exists.
+				id, err := createdID(ctx, store, live, al)
+				if err != nil {
+					return nil, err
+				}
+				f.Aliases[i].ID = id
+				continue
+			}
 			l, ok := byID[al.ID]
 			switch {
 			case !ok:
 				return nil, apperr.New(apperr.Validation, "alias %s: id %d is not live", al.Name, al.ID)
 			case l.Name != al.Name || l.Type != al.Type:
 				return nil, apperr.New(apperr.Validation, "alias %s: id %d is live as %s (%s), not %s (%s)", al.Name, al.ID, l.Name, l.Type, al.Name, al.Type)
+			case al.IPVersion != "" && l.IPVersion != al.IPVersion:
+				return nil, apperr.New(apperr.Validation, "alias %s: id %d is %s live, not %s", al.Name, al.ID, l.IPVersion, al.IPVersion)
 			case !l.Editable:
 				return nil, apperr.New(apperr.Validation, "alias %s (%d) is Akamai-managed; it can't be exported", al.Name, al.ID)
 			}
@@ -147,6 +160,10 @@ func Export(ctx context.Context, store Store, existing *File, opts ExportOptions
 	var aliases []Alias
 	inFile := map[int64]bool{}
 	for _, al := range f.Aliases {
+		if al.ID == 0 {
+			aliases = append(aliases, al) // still to be created: nothing live to export
+			continue
+		}
 		inFile[al.ID] = true
 		vals, err := fetch(byID[al.ID])
 		if err != nil {

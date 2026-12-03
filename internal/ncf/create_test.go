@@ -405,3 +405,165 @@ func TestPlanAdoptsACreatedAliasARuleNowUses(t *testing.T) {
 		t.Errorf("block-new = %+v, rules read %v", ap, p.Checks.DeployedRulesRead)
 	}
 }
+
+// A BIG upload goes live on arrival, so a refused create must come before
+// it: aliases are created after SOURCE and DIPA versions verify and before
+// any BIG upload. Here the name is taken during phase 1; the create is
+// refused, and the BIG alias never sees an upload (review of PR 10, #1).
+func TestApplyCreatesAliasesBeforeBIGUploads(t *testing.T) {
+	s, f, before, _ := twoAliasWorld("BIG")
+	f.Aliases = append(f.Aliases, ncf.Alias{Name: "block-new", Type: "SOURCE", IPVersion: "V4", Role: ncf.RoleDeny, Entries: entries("198.51.100.32/27")})
+	p := plan(t, s, f, defaults)
+	s.BeforeCreate = func(s *ncftest.Store) {
+		if _, taken := liveByName(s, "block-new"); !taken {
+			s.Add(ncf.LiveAlias{ID: 104, Name: "block-new", Type: "SOURCE", IPVersion: "V4", Editable: true}, "198.51.100.64/27")
+		}
+	}
+	vs, _ := s.ListVersions(context.Background(), 103)
+	_, _, err := checker().Apply(context.Background(), s, s, f, nil, ncf.ApplyOptions{PlanOptions: defaults, Reviewed: p})
+	if apperr.KindOf(err) != apperr.Conflict {
+		t.Fatalf("err = %v (%s)", err, apperr.KindOf(err))
+	}
+	after, _ := s.ListVersions(context.Background(), 103)
+	if len(after) != len(vs) || !ncf.SameEntries(s.Live(103).Entries, before[103]) {
+		t.Errorf("the BIG alias got an upload before the create: %d versions, was %d", len(after), len(vs))
+	}
+}
+
+// A create request carries no account: whichever account the credentials
+// reach gets the alias, for good. So a create needs the live alias list to
+// show the file's account, and nothing else (review of PR 10, #2).
+func TestPlanCreatesOnlyInTheFilesAccount(t *testing.T) {
+	createOnly := &ncf.File{Schema: ncf.DesiredSchemaID, AccountID: "A-EXAMPLE",
+		Aliases: []ncf.Alias{{Name: "block-new", Type: "SOURCE", IPVersion: "V4", Role: ncf.RoleDeny, Entries: entries("198.51.100.32/27")}}}
+	other := ncftest.New()
+	other.Add(ncf.LiveAlias{ID: 7, Name: "elsewhere", Type: "SOURCE", IPVersion: "V4", Editable: true, AccountID: "B-EXAMPLE"}, "198.51.100.9")
+	if got := findingCodes(plan(t, other, createOnly, defaults).Findings); !slices.Equal(got, []string{"error account_mismatch block-new"}) {
+		t.Errorf("another account: findings = %q", got)
+	}
+	if got := findingCodes(plan(t, ncftest.New(), createOnly, defaults).Findings); !slices.Equal(got, []string{"error account_unverified block-new"}) {
+		t.Errorf("no aliases at all: findings = %q", got)
+	}
+	same := ncftest.New()
+	same.Add(ncf.LiveAlias{ID: 7, Name: "elsewhere", Type: "SOURCE", IPVersion: "V4", Editable: true, AccountID: "A-EXAMPLE"}, "198.51.100.9")
+	if got := findingCodes(plan(t, same, createOnly, defaults).Findings); len(got) != 0 {
+		t.Errorf("the file's account: findings = %q", got)
+	}
+}
+
+// Names clash whatever their case: a portal alias Block-New stops the plan
+// from creating block-new, rather than NCF refusing it once apply is writing.
+func TestPlanNamesClashWhateverTheirCase(t *testing.T) {
+	s := world()
+	s.Add(ncf.LiveAlias{ID: 104, Name: "Block-New", Type: "SOURCE", IPVersion: "V4", Editable: true, AccountID: "A-EXAMPLE"}, "198.51.100.32/27")
+	if got := findingCodes(plan(t, s, newAliasFile(), defaults).Findings); !slices.Equal(got, []string{"error alias_exists block-new"}) {
+		t.Errorf("findings = %q", got)
+	}
+}
+
+// An ambiguous create whose alias can't be read back isn't proven this
+// apply's: its entries are the only proof. The result doesn't claim it, and
+// the error says ownership is unknown (review of PR 10, #5).
+func TestApplyAmbiguousCreateUnreadableIsNotClaimed(t *testing.T) {
+	s := world()
+	s.GetVersionErr = apperr.New(apperr.Upstream, "injected read failure")
+	s.GetVersionFor = func(id int64, _ string) bool { return id > 900 } // only the new alias
+	f := newAliasFile()
+	opts := ncf.ApplyOptions{PlanOptions: defaults, Reviewed: plan(t, s, f, defaults)}
+	_, res, err := checker().Apply(context.Background(), s, &createFault{Store: s, landed: true}, f, nil, opts)
+	if err == nil || !strings.Contains(err.Error(), "couldn't be read to tell whether it is this apply's") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := aliasResult(res, "block-new"); got.AliasCreated || got.ID != 0 {
+		t.Errorf("result claims the alias: %+v", got)
+	}
+}
+
+// export resolves an alias the file gives no id by name, as the plan does:
+// one that is exactly what the file describes gets its id written; one not
+// yet created stays a create; anything else is refused. A stated ipVersion
+// must match live (review of PR 10, #4).
+func TestExportResolvesAnAliasWithNoID(t *testing.T) {
+	exportOf := func(t *testing.T, s *ncftest.Store, f *ncf.File) (*ncf.File, error) {
+		t.Helper()
+		res, err := ncf.Export(context.Background(), s, f, ncf.ExportOptions{Role: ncf.RoleDeny})
+		if err != nil {
+			return nil, err
+		}
+		return res.File, nil
+	}
+	find := func(f *ncf.File, name string) ncf.Alias {
+		i := slices.IndexFunc(f.Aliases, func(a ncf.Alias) bool { return a.Name == name })
+		if i < 0 {
+			return ncf.Alias{}
+		}
+		return f.Aliases[i]
+	}
+
+	// Pending: no live alias has the name.
+	got, err := exportOf(t, world(), newAliasFile())
+	if a := find(got, "block-new"); err != nil || a.ID != 0 || a.IPVersion != "V4" || cidrsOf(a.Entries) != "198.51.100.32/27" {
+		t.Errorf("pending: %+v, %v", a, err)
+	}
+	// Created: export writes the id.
+	s := world()
+	s.Add(ncf.LiveAlias{ID: 104, Name: "block-new", Type: "SOURCE", IPVersion: "V4", Editable: true, AccountID: "A-EXAMPLE"}, "198.51.100.32/27")
+	got, err = exportOf(t, s, newAliasFile())
+	if a := find(got, "block-new"); err != nil || a.ID != 104 {
+		t.Errorf("created: %+v, %v", a, err)
+	}
+	// Someone else's alias by that name: refused.
+	s = world()
+	s.Add(ncf.LiveAlias{ID: 104, Name: "block-new", Type: "SOURCE", IPVersion: "V4", Editable: true, AccountID: "A-EXAMPLE"}, "198.51.100.64/27")
+	if _, err := exportOf(t, s, newAliasFile()); apperr.KindOf(err) != apperr.Validation {
+		t.Errorf("another alias by the name: err = %v", err)
+	}
+	// A stated ipVersion that live contradicts: refused.
+	f := desired("192.0.2.0/25", "198.51.100.7")
+	f.Aliases[0].IPVersion = "V6"
+	if _, err := exportOf(t, world(), f); apperr.KindOf(err) != apperr.Validation {
+		t.Errorf("ipVersion V6 on a V4 alias: err = %v", err)
+	}
+}
+
+// verify checks a created alias against the plan's pins, not only its name;
+// a create that never happened is unverified (exit 7), not a failure to read
+// (review of PR 10, #6).
+func TestVerifyACreate(t *testing.T) {
+	f := newAliasFile("ASN::64500") // the same entries could live in a V6 alias
+	p := plan(t, world(), f, defaults)
+	problems := func(t *testing.T, s *ncftest.Store) []string {
+		t.Helper()
+		res, err := ncf.Verify(context.Background(), s, p)
+		if err != nil {
+			t.Fatalf("verify: %v", err)
+		}
+		i := slices.IndexFunc(res.Aliases, func(a ncf.AliasVerify) bool { return a.Name == "block-new" })
+		if i < 0 || res.Verified {
+			t.Fatalf("verified %v, aliases %+v", res.Verified, res.Aliases)
+		}
+		return res.Aliases[i].Problems
+	}
+	if got := problems(t, world()); len(got) != 1 || !strings.Contains(got[0], "not created") {
+		t.Errorf("never created: problems = %q", got)
+	}
+	s := world()
+	s.Add(ncf.LiveAlias{ID: 104, Name: "block-new", Type: "SOURCE", IPVersion: "V6", Editable: true, AccountID: "A-EXAMPLE"}, "ASN::64500")
+	if got := problems(t, s); !slices.ContainsFunc(got, func(p string) bool { return strings.Contains(p, "V6") }) {
+		t.Errorf("another IP version: problems = %q", got)
+	}
+}
+
+// Moving an entry into an alias no deployed rule uses isn't a two-apply
+// window: that alias blocks nothing, so once applied nothing blocks the entry
+// there. The warning says so, without the two-apply advice (review of PR 10,
+// #7).
+func TestCrossAliasMoveIntoAnAliasNoRuleUses(t *testing.T) {
+	f := desired("192.0.2.0/25") // block-v4 loses 198.51.100.7
+	f.Aliases = append(f.Aliases, ncf.Alias{Name: "block-new", Type: "SOURCE", IPVersion: "V4", Role: ncf.RoleDeny, Entries: entries("198.51.100.7")})
+	p := plan(t, world(), f, defaults)
+	i := slices.IndexFunc(p.Findings, func(x ncf.Finding) bool { return x.Code == "cross_alias_move" })
+	if i < 0 || !strings.Contains(p.Findings[i].Message, "no deployed rule uses block-new") || strings.Contains(p.Findings[i].Message, "addition first") {
+		t.Errorf("findings = %+v", p.Findings)
+	}
+}

@@ -211,6 +211,7 @@ func invisibleFindings(f *File, add func(sev Severity, code, alias, entry, forma
 		check(a.Name, "", "alias name", a.Name)
 		check(a.Name, "", "alias type", a.Type)
 		check(a.Name, "", "alias role", string(a.Role))
+		check(a.Name, "", "alias ipVersion", a.IPVersion)
 		for _, e := range a.Entries {
 			for _, fld := range []struct{ name, val string }{
 				{"cidr", e.CIDR}, {"ticket", e.Ticket}, {"reason", e.Reason}, {"added", e.Added}, {"expires", e.Expires},

@@ -54,22 +54,45 @@ func Verify(ctx context.Context, store Store, p *Plan) (*VerifyResult, error) {
 	if err != nil {
 		return nil, apperr.Wrap(apperr.KindOf(err), err, "list aliases")
 	}
-	byID, byName := make(map[int64]LiveAlias, len(all)), make(map[string]LiveAlias, len(all))
+	byID := make(map[int64]LiveAlias, len(all))
 	for _, l := range all {
-		byID[l.ID], byName[l.Name] = l, l
+		byID[l.ID] = l
 	}
 	for _, ap := range p.Aliases {
 		if ap.DesiredHash == "" {
 			return nil, apperr.New(apperr.Validation, "alias %s has no desiredHash: not a plan this version of prolexic made", ap.Name)
 		}
 		row, ok := byID[ap.ID]
+		var problem string // a create that can't be matched to one alias
 		if ap.Create {
-			// The plan had no id for it: apply created it, by this name.
-			if row, ok = byName[ap.Name]; !ok {
-				return nil, apperr.New(apperr.NotFound, "alias %s isn't listed: the plan creates it, and the apply hasn't", ap.Name)
+			// The plan had no id for it: apply created it, by this name. One
+			// alias must have the name, and the type and IP version the plan
+			// pinned.
+			var named []LiveAlias
+			for _, l := range all {
+				if l.Name == ap.Name {
+					named = append(named, l)
+				}
+			}
+			switch {
+			case len(named) == 0:
+				problem = "not created: no live alias has this name, so the apply hasn't run, or failed before creating it"
+			case len(named) > 1:
+				problem = fmt.Sprintf("%d live aliases have this name, so which one the apply created can't be told", len(named))
+			case named[0].Type != ap.Type || named[0].IPVersion != ap.IPVersion:
+				problem = fmt.Sprintf("the live alias by this name is %s %s, not the planned %s %s", named[0].Type, named[0].IPVersion, ap.Type, ap.IPVersion)
+			default:
+				row = named[0]
 			}
 		} else if !ok {
 			return nil, apperr.New(apperr.NotFound, "alias %s (%d) is no longer listed", ap.Name, ap.ID)
+		}
+		if problem != "" {
+			v := AliasVerify{Name: ap.Name, Missing: cidrs(ap.Add), StillLive: []string{}, Want: ap.Unchanged + len(ap.Add), Problems: []string{problem}}
+			slices.Sort(v.Missing)
+			res.Verified = false
+			res.Aliases = append(res.Aliases, v)
+			continue
 		}
 		live, err := withEntries(ctx, store, row)
 		if err != nil {
