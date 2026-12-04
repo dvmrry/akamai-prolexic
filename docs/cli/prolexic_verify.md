@@ -21,8 +21,8 @@ prolexic verify [flags]
 ### Options
 
 ```
-  -h, --help          help for verify
-      --plan string   the saved plan document (JSON from prolexic plan)
+  -h, --help[=true|false]   help for verify
+      --plan string         the saved plan document (JSON from prolexic plan)
 ```
 
 ### Options inherited from parent commands

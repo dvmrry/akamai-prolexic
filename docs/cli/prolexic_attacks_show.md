@@ -9,9 +9,9 @@ prolexic attacks show [flags]
 ### Options
 
 ```
-      --customer string   customer name the attack belongs to (required)
-  -h, --help              help for show
-      --id int            attack id (required)
+      --customer string     customer name the attack belongs to (required)
+  -h, --help[=true|false]   help for show
+      --id int              attack id (required)
 ```
 
 ### Options inherited from parent commands

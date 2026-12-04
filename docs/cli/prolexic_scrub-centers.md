@@ -9,7 +9,7 @@ prolexic scrub-centers [flags]
 ### Options
 
 ```
-  -h, --help   help for scrub-centers
+  -h, --help[=true|false]   help for scrub-centers
 ```
 
 ### Options inherited from parent commands

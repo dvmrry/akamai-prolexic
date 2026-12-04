@@ -19,8 +19,8 @@ prolexic mcp [flags]
 ### Options
 
 ```
-  -h, --help          help for mcp
-      --root string   directory file paths are resolved against and confined to (default: the working directory)
+  -h, --help[=true|false]   help for mcp
+      --root string         directory file paths are resolved against and confined to (default: the working directory)
 ```
 
 ### Options inherited from parent commands

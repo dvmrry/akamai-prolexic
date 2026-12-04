@@ -9,9 +9,9 @@ prolexic fmt [flags]
 ### Options
 
 ```
-      --check         fail if the file isn't canonical; write nothing
-      --file string   the desired file (required)
-  -h, --help          help for fmt
+      --check[=true|false]   fail if the file isn't canonical; write nothing
+      --file string          the desired file (required)
+  -h, --help[=true|false]    help for fmt
 ```
 
 ### Options inherited from parent commands

@@ -9,7 +9,7 @@ prolexic targets [flags]
 ### Options
 
 ```
-  -h, --help   help for targets
+  -h, --help[=true|false]   help for targets
 ```
 
 ### Options inherited from parent commands

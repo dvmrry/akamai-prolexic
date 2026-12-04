@@ -13,8 +13,8 @@ prolexic doctor [flags]
 ### Options
 
 ```
-  -h, --help   help for doctor
-      --live   make one read per API with the read credentials and report which APIs they can use
+  -h, --help[=true|false]   help for doctor
+      --live[=true|false]   make one read per API with the read credentials and report which APIs they can use
 ```
 
 ### Options inherited from parent commands

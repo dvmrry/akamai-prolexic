@@ -9,10 +9,10 @@ prolexic aliases show [flags]
 ### Options
 
 ```
-  -h, --help             help for show
-      --id int           alias id
-      --name string      alias name
-      --version string   version id, e.g. V3 (default: the alias's active version)
+  -h, --help[=true|false]   help for show
+      --id int              alias id
+      --name string         alias name
+      --version string      version id, e.g. V3 (default: the alias's active version)
 ```
 
 ### Options inherited from parent commands

@@ -19,11 +19,11 @@ prolexic add --file F <alias> <entry>... --ticket T --reason R [--expires YYYY-M
 ### Options
 
 ```
-      --expires string   YYYY-MM-DD after which the entries are flagged as expired
-      --file string      the desired file (required)
-  -h, --help             help for add
-      --reason string    why the entries are added (required)
-      --ticket string    the ticket authorising the change (required)
+      --expires string      YYYY-MM-DD after which the entries are flagged as expired
+      --file string         the desired file (required)
+  -h, --help[=true|false]   help for add
+      --reason string       why the entries are added (required)
+      --ticket string       the ticket authorising the change (required)
 ```
 
 ### Options inherited from parent commands

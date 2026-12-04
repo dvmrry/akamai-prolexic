@@ -9,7 +9,7 @@ prolexic routed [flags]
 ### Options
 
 ```
-  -h, --help   help for routed
+  -h, --help[=true|false]   help for routed
 ```
 
 ### Options inherited from parent commands

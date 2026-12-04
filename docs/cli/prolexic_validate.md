@@ -9,8 +9,8 @@ prolexic validate [flags]
 ### Options
 
 ```
-      --file string   the desired file (required)
-  -h, --help          help for validate
+      --file string         the desired file (required)
+  -h, --help[=true|false]   help for validate
 ```
 
 ### Options inherited from parent commands

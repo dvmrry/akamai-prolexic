@@ -9,7 +9,7 @@ prolexic acl versions [flags]
 ### Options
 
 ```
-  -h, --help   help for versions
+  -h, --help[=true|false]   help for versions
 ```
 
 ### Options inherited from parent commands

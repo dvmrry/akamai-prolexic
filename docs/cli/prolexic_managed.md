@@ -9,7 +9,7 @@ prolexic managed [flags]
 ### Options
 
 ```
-  -h, --help   help for managed
+  -h, --help[=true|false]   help for managed
 ```
 
 ### Options inherited from parent commands

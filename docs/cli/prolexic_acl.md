@@ -9,7 +9,7 @@ prolexic acl [flags]
 ### Options
 
 ```
-  -h, --help   help for acl
+  -h, --help[=true|false]   help for acl
 ```
 
 ### Options inherited from parent commands

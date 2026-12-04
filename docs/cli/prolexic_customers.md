@@ -9,7 +9,7 @@ prolexic customers [flags]
 ### Options
 
 ```
-  -h, --help   help for customers
+  -h, --help[=true|false]   help for customers
 ```
 
 ### Options inherited from parent commands

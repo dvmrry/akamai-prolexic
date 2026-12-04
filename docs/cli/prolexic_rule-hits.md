@@ -9,7 +9,7 @@ prolexic rule-hits [flags]
 ### Options
 
 ```
-  -h, --help   help for rule-hits
+  -h, --help[=true|false]   help for rule-hits
 ```
 
 ### Options inherited from parent commands

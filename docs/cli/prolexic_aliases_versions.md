@@ -9,9 +9,9 @@ prolexic aliases versions [flags]
 ### Options
 
 ```
-  -h, --help          help for versions
-      --id int        alias id
-      --name string   alias name
+  -h, --help[=true|false]   help for versions
+      --id int              alias id
+      --name string         alias name
 ```
 
 ### Options inherited from parent commands
