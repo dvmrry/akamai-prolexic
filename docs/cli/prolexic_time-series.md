@@ -17,13 +17,13 @@ prolexic time-series [flags]
 ```
       --destination strings   address or CIDR block (required); repeatable or comma-separated
       --end string            window end, RFC 3339 (default: now)
-  -h, --help                  help for time-series
+  -h, --help[=true|false]     help for time-series
       --location strings      data center such as mia4, or agr for all aggregated; repeatable or comma-separated (default: agr)
       --samples int           number of timestamps to return (default: all in the window)
       --since duration        window ending now, e.g. 24h; exclusive with --start/--end (default 2h0m0s)
       --source string         router type: both, access_flow (Akamai router) or border_flow (customer router) (default "both")
       --start string          window start, RFC 3339 (e.g. 2026-01-01T00:00:00Z)
-      --sum                   also return the aggregatedData facet
+      --sum[=true|false]      also return the aggregatedData facet
 ```
 
 ### Options inherited from parent commands

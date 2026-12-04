@@ -9,7 +9,7 @@ prolexic managed acl [flags]
 ### Options
 
 ```
-  -h, --help                   help for acl
+  -h, --help[=true|false]      help for acl
       --policy-domain string   policy domain (required)
 ```
 

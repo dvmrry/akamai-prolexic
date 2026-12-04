@@ -9,8 +9,8 @@ prolexic routed sessions [flags]
 ### Options
 
 ```
-      --customer strings   customer name to query; repeatable or comma-separated (default: every in-use name)
-  -h, --help               help for sessions
+      --customer strings    customer name to query; repeatable or comma-separated (default: every in-use name)
+  -h, --help[=true|false]   help for sessions
 ```
 
 ### Options inherited from parent commands

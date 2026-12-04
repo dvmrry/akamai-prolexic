@@ -9,7 +9,7 @@ prolexic aliases [flags]
 ### Options
 
 ```
-  -h, --help   help for aliases
+  -h, --help[=true|false]   help for aliases
 ```
 
 ### Options inherited from parent commands

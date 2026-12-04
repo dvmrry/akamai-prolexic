@@ -21,7 +21,7 @@ prolexic routed check [flags]
 ```
       --customer strings    customer name to query; repeatable or comma-separated (default: every in-use name)
       --expect string       present: every expected session carries the prefix; absent: none does (default "present")
-  -h, --help                help for check
+  -h, --help[=true|false]   help for check
       --interval duration   time between checks while waiting (default 30s)
       --prefix string       the prefix to check (required; a bare address means /32 or /128)
       --site strings        only sessions in this data center; repeatable or comma-separated

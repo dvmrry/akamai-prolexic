@@ -24,7 +24,7 @@ prolexic [flags]
       --ca-bundle string       PEM file of extra root CAs to trust, e.g. a TLS-inspecting proxy's (); verification is never turned off
       --edgerc string          EdgeGrid credentials file (default ~/.edgerc; $PROLEXIC_EDGERC)
       --format string          output format: json (the default), text for people, or auto (text on a terminal, else json) ($PROLEXIC_FORMAT) (default "json")
-  -h, --help                   help for prolexic
+  -h, --help[=true|false]      help for prolexic
       --section string         credentials section for reads ($PROLEXIC_SECTION) (default "default")
       --write-section string   credentials section for writes; only apply uses it ($PROLEXIC_WRITE_SECTION) (default "write")
 ```

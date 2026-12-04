@@ -9,8 +9,8 @@ prolexic targets show [flags]
 ### Options
 
 ```
-  -h, --help        help for show
-      --id string   target id (required)
+  -h, --help[=true|false]   help for show
+      --id string           target id (required)
 ```
 
 ### Options inherited from parent commands

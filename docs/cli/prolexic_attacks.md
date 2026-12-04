@@ -9,7 +9,7 @@ prolexic attacks [flags]
 ### Options
 
 ```
-  -h, --help   help for attacks
+  -h, --help[=true|false]   help for attacks
 ```
 
 ### Options inherited from parent commands

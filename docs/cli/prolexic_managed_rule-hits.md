@@ -10,7 +10,7 @@ prolexic managed rule-hits [flags]
 
 ```
       --end string             window end, RFC 3339 (default: now)
-  -h, --help                   help for rule-hits
+  -h, --help[=true|false]      help for rule-hits
       --policy-domain string   policy domain (required)
       --rule string            one rule's id (its uuid): show that rule and its time series
       --since duration         window ending now, e.g. 24h; exclusive with --start/--end

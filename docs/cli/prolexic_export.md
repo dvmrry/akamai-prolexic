@@ -13,10 +13,10 @@ prolexic export [flags]
 ### Options
 
 ```
-      --all           also add editable live aliases the file doesn't name
-      --file string   the desired file (required)
-  -h, --help          help for export
-      --role string   role for SOURCE and BIG aliases no deployed rule references (deployed rules decide the rest; a DIPA alias is a destination): deny or allow (default "deny")
+      --all[=true|false]    also add editable live aliases the file doesn't name
+      --file string         the desired file (required)
+  -h, --help[=true|false]   help for export
+      --role string         role for SOURCE and BIG aliases no deployed rule references (deployed rules decide the rest; a DIPA alias is a destination): deny or allow (default "deny")
 ```
 
 ### Options inherited from parent commands
