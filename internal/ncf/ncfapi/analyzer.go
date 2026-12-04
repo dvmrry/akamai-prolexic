@@ -65,7 +65,8 @@ type AnalyzerResponse struct {
 
 // AnalyzeACL evaluates rules against packets without changing anything: the
 // POST only queries, so it is marked ReadOnly (retried like a read). A 403 is
-// reported as a credentials error that names the likely cause.
+// reported as a credentials error that names the likely cause, and a 404 as
+// the analyzer being unavailable to the account.
 func (s *V2) AnalyzeACL(ctx context.Context, rules []AnalyzerRule, packets Packets) (AnalyzerResponse, error) {
 	if len(packets.list) == 0 {
 		return AnalyzerResponse{}, apperr.New(apperr.Bug, "AnalyzeACL: packets not from ParsePackets")
@@ -84,8 +85,13 @@ func (s *V2) AnalyzeACL(ctx context.Context, rules []AnalyzerRule, packets Packe
 	}{rules, packets.list}
 	var resp AnalyzerResponse
 	err := s.c.Do(ctx, akamai.Request{Method: http.MethodPost, Path: v2Path + "/acls/analyzer/test", JSON: body, ReadOnly: true}, &resp)
-	if u := apperr.UpstreamOf(err); u != nil && u.Status == http.StatusForbidden {
+	switch u := apperr.UpstreamOf(err); {
+	case u != nil && u.Status == http.StatusForbidden:
 		return resp, apperr.Wrap(apperr.Credentials, err, "the ACL analyzer refused these credentials; this endpoint may need a different API grant than the read key has")
+	case u != nil && u.Status == http.StatusNotFound:
+		// The path is the documented one, so a 404 is the service's answer
+		// for this account, not a wrong path.
+		return resp, apperr.Wrap(apperr.NotFound, err, "the ACL analyzer answered 404 at its documented path: it may not be enabled for this account")
 	}
 	if resp.Results == nil {
 		resp.Results = []AnalyzerResult{}

@@ -7,8 +7,12 @@
       "description": "When the document was made (RFC 3339, UTC).",
       "type": "string"
     },
+    "given": {
+      "description": "The rules tested were given in full, not read from an ACL version.",
+      "type": "boolean"
+    },
     "ipVersion": {
-      "description": "V4 or V6: only the version's rules of this family were tested.",
+      "description": "V4 or V6, the packets' family: a version's rules of the other family were left out, and given rules were all sent as this family.",
       "type": "string"
     },
     "production": {
@@ -104,7 +108,7 @@
                 "type": "string"
               },
               "index": {
-                "description": "The rule's index in the ACL version.",
+                "description": "The rule's index in the ACL version, or its place among the given rules (from 1).",
                 "type": "integer"
               }
             },
@@ -152,18 +156,18 @@
       "type": "object"
     },
     "version": {
-      "description": "The ACL version tested.",
+      "description": "The ACL version tested; absent when the rules were given.",
       "type": "integer"
     }
   },
   "required": [
+    "given",
     "ipVersion",
     "production",
     "results",
     "rulesTested",
     "schema",
-    "summary",
-    "version"
+    "summary"
   ],
   "type": "object"
 }
