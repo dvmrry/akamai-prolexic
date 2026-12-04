@@ -428,3 +428,21 @@ func TestV2CreateAliasNameTakenIsAConflict(t *testing.T) {
 		t.Errorf("err = %v (%s)", err, apperr.KindOf(err))
 	}
 }
+
+// Indexes count per IP version, so the read keeps each rule's family: from
+// the rule, or from its parsed form (lowercase there) when the rule has none.
+func TestV2DeployedRulesKeepTheirIPVersion(t *testing.T) {
+	s, f := newV2(t)
+	f.json("GET /acls/versions/deployment-status", `{"ruleSets":[{"deploymentStatus":"PRODUCTION","version":7}]}`)
+	f.json("GET /acls/versions/7", `{"version":7,"ruleSet":[
+	  {"index":1,"ipVersion":"V4","parsed":{"action":"deny","sourceAddress":"SRC::A-EXAMPLE::example-a","destinationAddress":"protected-dst"}},
+	  {"index":1,"parsed":{"ipVersion":"v6","action":"deny","sourceAddress":"SRC::A-EXAMPLE::example-b","destinationAddress":"protected-dst-v6"}},
+	  {"index":2,"aclText":"deny ip example-c any"}]}`)
+	rules, err := s.DeployedRules(context.Background())
+	if err != nil || len(rules) != 3 {
+		t.Fatalf("rules = %+v, err = %v", rules, err)
+	}
+	if got := fmt.Sprintf("%s %s [%s]", rules[0].IPVersion, rules[1].IPVersion, rules[2].IPVersion); got != "V4 V6 []" {
+		t.Errorf("IP versions = %s", got)
+	}
+}

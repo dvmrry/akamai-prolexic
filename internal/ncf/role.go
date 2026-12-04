@@ -15,20 +15,23 @@ const (
 	RoleUnverified = "unverified"
 )
 
-// DerivedRole says what the deployed rules use an alias for. It is deny when
+// DerivedRole says what the deployed rules use an alias for. Rules are
+// numbered from 1 per IP version, so the alias's indexes (prodRules) are
+// looked up among the rules of its own IP version (ipVersion; "" when unknown,
+// and then every family's rule at an index counts). It is deny when
 // any deployed deny rule names the alias as its source (who is blocked),
 // allow when a permit rule names it as its source (who is let through), and
 // destination when rules name it only as a destination (where a rule applies:
 // addresses being protected). It is unknown (ok false) unless some rule at
 // one of the alias's indexes actually names it: a rule in an address form
 // this code doesn't recognise must not turn own-space checks off.
-func DerivedRole(name string, prodRules []int, rules RuleSet) (Role, bool) {
+func DerivedRole(name, ipVersion string, prodRules []int, rules RuleSet) (Role, bool) {
 	named, unknownAction, permitSource := false, false, false
 	for _, idx := range prodRules {
-		at := rules[idx]
+		at := rules.at(ipVersion, idx)
 		if len(at) != 1 || !at[0].parsed() {
 			// A rule uses the alias that prolexic can't read (missing, no
-			// parsed form, or an index two rules share): it might deny, so
+			// parsed form, or an index two rules of its family share): it might deny, so
 			// the side is unverified, not derived from the rules that can be
 			// read.
 			unknownAction = true
@@ -62,7 +65,7 @@ func DerivedRole(name string, prodRules []int, rules RuleSet) (Role, bool) {
 	// The alias list's indexes and the deployed rules come from separate
 	// reads. A deployed rule that mentions the alias outside its indexes (a
 	// deployment between the reads) might deny it: unverified.
-	if namedOutside(name, prodRules, rules) {
+	if namedOutside(name, ipVersion, prodRules, rules) {
 		unknownAction = true
 	}
 	if unknownAction || !named {
@@ -120,19 +123,48 @@ func refersTo(addr, name string) bool {
 	return addr == name || strings.HasSuffix(addr, "::"+name)
 }
 
-// RuleSet is the deployed rules by index, every one kept: an index two
-// rules share holds both (DerivedRole reads neither as verifying a side, and
-// scans both for names), and a rule with no parsed form stays for its text.
-// Dropping either kind would hide a rule that might deny an alias.
-type RuleSet map[int][]ACLRule
+// RuleKey identifies a deployed rule. Indexes count from 1 per IP version,
+// so a V4 and a V6 rule can share one. IPVersion is "V4", "V6", or "" when
+// the rule's family isn't known.
+type RuleKey struct {
+	IPVersion string
+	Index     int
+}
+
+// RuleSet is the deployed rules by IP version and index, every one kept: a
+// key two rules share holds both (DerivedRole reads neither as verifying a
+// side, and scans both for names), and a rule with no parsed form stays for
+// its text. Dropping either kind would hide a rule that might deny an alias.
+type RuleSet map[RuleKey][]ACLRule
 
 // RulesByIndex indexes deployed rules for DerivedRole.
 func RulesByIndex(rules []ACLRule) RuleSet {
 	m := make(RuleSet, len(rules))
 	for _, r := range rules {
-		m[r.Index] = append(m[r.Index], r)
+		k := RuleKey{strings.ToUpper(r.IPVersion), r.Index}
+		m[k] = append(m[k], r)
 	}
 	return m
+}
+
+// at is the rules an alias of IP version ipVersion can mean by index idx:
+// that family's rule, and any rule at idx whose family isn't known (it might
+// be the alias's). For an alias whose own family isn't known, every rule at
+// idx counts.
+func (s RuleSet) at(ipVersion string, idx int) []ACLRule {
+	var out []ACLRule
+	for k, rs := range s {
+		if k.Index == idx && covers(k, ipVersion) {
+			out = append(out, rs...)
+		}
+	}
+	return out
+}
+
+// covers reports whether the rule at k can be one an alias of ipVersion uses.
+func covers(k RuleKey, ipVersion string) bool {
+	v := strings.ToUpper(ipVersion)
+	return v == "" || k.IPVersion == "" || k.IPVersion == v
 }
 
 // sideOf describes a role for messages.
@@ -150,9 +182,9 @@ func sideOf(r Role) string {
 // outside prodRules. The alias list (prodRules) and the rules are separate
 // reads, and a deployment can land between them: such a rule might deny the
 // alias, so its side can't be verified.
-func namedOutside(name string, prodRules []int, rules RuleSet) bool {
-	for idx, at := range rules {
-		if slices.Contains(prodRules, idx) {
+func namedOutside(name, ipVersion string, prodRules []int, rules RuleSet) bool {
+	for k, at := range rules {
+		if slices.Contains(prodRules, k.Index) && covers(k, ipVersion) {
 			continue
 		}
 		for _, r := range at {

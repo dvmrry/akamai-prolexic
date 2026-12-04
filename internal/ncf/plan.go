@@ -249,7 +249,7 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 		// file's.
 		l := full
 		roleSource, fileDenySide := RoleFromFile, a.DenySide()
-		if derived, ok := DerivedRole(a.Name, l.ProdRules, rules); ok {
+		if derived, ok := DerivedRole(a.Name, l.IPVersion, l.ProdRules, rules); ok {
 			roleSource = RoleFromRules
 			if derived != a.Role {
 				add(Error, "role_mismatch", a.Name, "", "the file says role %s, but the deployed rules use the alias %s", a.Role, sideOf(derived))
@@ -261,7 +261,7 @@ func (c *Checker) MakePlan(ctx context.Context, store Store, f *File, raw []byte
 				add(Error, "dipa_deny_source", a.Name, "", "a deployed rule denies this protected-destination (DIPA) alias as a source, which blocks traffic from our own addresses; fix the rule before changing the alias")
 			}
 			a.Role = derived
-		} else if len(l.ProdRules) > 0 || namedOutside(a.Name, l.ProdRules, rules) {
+		} else if len(l.ProdRules) > 0 || namedOutside(a.Name, l.IPVersion, l.ProdRules, rules) {
 			// Deployed rules use the alias but its side can't be read: only a
 			// verified derivation may relax checks, so it is checked as deny.
 			roleSource = RoleUnverified
@@ -744,7 +744,7 @@ func undeclaredOwnSpace(all []LiveAlias, rules RuleSet, declared []string, add f
 		if l.Type != "DIPA" || !l.Editable || len(l.ProdRules) == 0 || slices.Contains(declared, l.Name) {
 			continue
 		}
-		if role, ok := DerivedRole(l.Name, l.ProdRules, rules); ok && role == RoleDestination {
+		if role, ok := DerivedRole(l.Name, l.IPVersion, l.ProdRules, rules); ok && role == RoleDestination {
 			add(Warning, "own_space_undeclared", l.Name, "", "a deployed rule uses %s as its destination, so its entries are addresses you protect, but ownSpace.aliases doesn't list it; add it so deny entries are checked against them", l.Name)
 		}
 	}
