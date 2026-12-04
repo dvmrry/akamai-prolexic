@@ -21,7 +21,7 @@ const DesiredSchemaID = "prolexic.desired.v1"
 const MaxFileSize = 16 << 20
 
 // File is the desired file. It is machine-owned: written only by export,
-// add, remove and fmt, always in canonical form (see Canonical).
+// add, remove, prune and fmt, always in canonical form (see Canonical).
 type File struct {
 	JSONSchema string `json:"$schema,omitempty" doc:"Optional reference to this schema, for editor validation."`
 	Schema     string `json:"schema" enum:"prolexic.desired.v1"`
@@ -86,6 +86,14 @@ type Entry struct {
 // HasMetadata reports whether e needs the object form.
 func (e Entry) HasMetadata() bool {
 	return e.Ticket != "" || e.Reason != "" || e.Added != "" || e.Expires != ""
+}
+
+// Expired reports whether e's expiry has passed on today: the day after the
+// date it gives. One with no expiry, or an unreadable one (which validation
+// reports), never expires.
+func (e Entry) Expired(today time.Time) bool {
+	d, err := ParseDate(e.Expires)
+	return e.Expires != "" && err == nil && d.Before(today)
 }
 
 type entryObject Entry // no methods: the plain struct encoding

@@ -47,6 +47,7 @@ func tools() []registrar {
 		targetShowTool,
 		fmtTool,
 		removeTool,
+		pruneTool,
 		exportTool,
 		verifyTool,
 	}
@@ -500,6 +501,29 @@ var removeTool = tool[removeArgs]{
 			return nil, err
 		}
 		return output.Doc(f.rt.Remove(ops.RemoveInput{File: p, RemoveRequest: ncf.RemoveRequest{Alias: a.Alias, Entries: a.Entries, Ticket: a.Ticket}}))
+	},
+}
+
+type pruneArgs struct {
+	fileArg
+	// A pointer: absent prunes every alias, while an empty list is an error.
+	Aliases *[]string `json:"aliases,omitempty" doc:"The aliases to prune, by name; every alias when absent. An empty list is an error."`
+	Ticket  string    `json:"ticket" doc:"The ticket authorising the change."`
+}
+
+var pruneTool = tool[pruneArgs]{
+	name: "prune", title: "Remove expired entries from the desired file", writes: true, local: true,
+	description: "Removes every entry whose expiry has passed from the named aliases, or from every alias, of the local desired file and rewrites it in canonical form. Nothing is written on any error finding, or when nothing has expired. This changes only the file: the change reaches the firewall through a reviewed pull request and CI's apply.",
+	run: func(_ context.Context, f *front, a pruneArgs) (output.Document, error) {
+		p, err := f.path(a.File)
+		if err != nil {
+			return nil, err
+		}
+		req := ncf.PruneRequest{All: a.Aliases == nil, Ticket: a.Ticket}
+		if a.Aliases != nil {
+			req.Aliases = *a.Aliases
+		}
+		return output.Doc(f.rt.Prune(ops.PruneInput{File: p, PruneRequest: req}))
 	},
 }
 

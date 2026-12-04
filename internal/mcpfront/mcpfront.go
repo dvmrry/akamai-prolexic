@@ -34,11 +34,11 @@ import (
 )
 
 // Instructions is what the server tells the agent when it connects.
-const Instructions = `prolexic: Akamai Prolexic and Network Cloud Firewall, read-only, plus local files: edits to the desired file (add, remove, fmt, export) and saved plans (plan with out).
+const Instructions = `prolexic: Akamai Prolexic and Network Cloud Firewall, read-only, plus local files: edits to the desired file (add, remove, prune, fmt, export) and saved plans (plan with out).
 
 Every tool returns a JSON document with a "schema" field (prolexic.<name>.v1). A result with an "outcome" note is data, not a failure: a check that isn't satisfied, or customer names whose query failed.
 
-There is no apply. Changes to the firewall go through version control: edit the desired file with add or remove, plan it, and open a pull request. A person reviews the plan, and CI applies the reviewed plan with write credentials. Don't look for another way to write.
+There is no apply. Changes to the firewall go through version control: edit the desired file with add, remove or prune, plan it, and open a pull request. A person reviews the plan, and CI applies the reviewed plan with write credentials. Don't look for another way to write.
 
 File paths are relative to the root directory the server was started with (its --root, or its working directory), and must stay inside it.`
 

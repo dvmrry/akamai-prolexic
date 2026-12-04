@@ -177,7 +177,7 @@ func (c *Checker) Validate(f *File, raw []byte) []Finding {
 
 	if raw != nil {
 		if canon, err := Canonical(f); err == nil && !bytes.Equal(raw, canon) {
-			add(Error, "not_canonical", "", "", "the file is not in canonical form; it is machine-owned: change it with add, remove or export, or run fmt")
+			add(Error, "not_canonical", "", "", "the file is not in canonical form; it is machine-owned: change it with add, remove, prune or export, or run fmt")
 		}
 	}
 	return out
@@ -249,10 +249,8 @@ func (c *Checker) validateEntries(a Alias, own []netip.Prefix) []Finding {
 				add(Error, "metadata_date", key, "%s %q is not YYYY-MM-DD", field.name, field.val)
 			}
 		}
-		if e.Expires != "" {
-			if d, err := ParseDate(e.Expires); err == nil && d.Before(c.Today) {
-				add(Warning, "expired", key, "expired on %s", e.Expires)
-			}
+		if e.Expired(c.Today) {
+			add(Warning, "expired", key, "expired on %s", e.Expires)
 		}
 		if v.Kind() != KindPrefix && !slices.Contains(geoASNTypes, a.Type) {
 			add(Error, "entry_type", key, "%s alias %s can't hold GEO:: or ASN:: entries", a.Type, a.Name)

@@ -15,7 +15,7 @@ checking against a real account.
 | `internal/edgegrid` | credentials (env, then `.edgerc`) and EG1-HMAC-SHA256 signing, pinned by Akamai's published vectors |
 | `internal/akamai` | the one HTTP transport: signing, lenient decoding, both problem shapes, retry policy, ambiguity marking |
 | `internal/analytics` | Prolexic Analytics v2 client, fan-out over customer names, the propagation-check join |
-| `internal/ncf` | the desired-state model: entries, desired file, checks, changes to the file (add and remove, and when one may be written; export from live), plan, apply, and the `Store` port |
+| `internal/ncf` | the desired-state model: entries, desired file, checks, changes to the file (add, remove and prune, and when one may be written; export from live), plan, apply, and the `Store` port |
 | `internal/ncf/ncfapi` | `Store` over HTTP (NCF v2: versioned aliases, activation, BIG multipart upload) |
 | `internal/ncf/ncfanalytics` | `LiveOwnSpace` over Prolexic Analytics: protected prefixes and own AS numbers, fetched once per plan |
 | `internal/ncf/ncftest` | an in-memory versioned `Store` with fault injection |
@@ -156,10 +156,11 @@ A check lives at the lowest layer that has the information. Higher layers may re
   - The BIG upload form also has no `isActive`, so a BIG version can't be created inactive: the reason a BIG create may activate on arrival.
   - v2 can create aliases (JSON for SOURCE and DIPA, multipart for BIG; see "Creating an alias") and delete them (once the alias is disabled and in no rule). The tool creates, and never deletes. The create's JSON has no comment field. Live (2026-12-03): a BIG alias create works and is active at once.
 
-## add and remove
+## add, remove and prune
 
 - These commands write either the canonical file or nothing. Any error blocks the write, and so does a warning about an entry being added. Warnings about untouched entries (for example an unrelated expiry) are reported but don't block.
 - `remove` records the ticket in its result document; the removed entry's metadata goes with it.
+- **An expiry takes effect through the file.** `validate` and `plan` warn `expired` once an entry's `expires` date has passed, and the plan still keeps the entry: a plan that dropped it would leave live and the reviewed file apart, and the next plan would put it back. `prune` takes every expired entry out of the file (or out of the aliases named), recording the ticket and each entry's metadata in its result, and the removal goes through review, plan and apply like any change. A scheduled pipeline can run it and open the pull request. An entry expires the day after its date, and `validate` and `prune` share that rule (`Entry.Expired`). A prune is blocked like any change: one alias it would empty (or take below its type's minimum) stops the whole prune, so nothing is half-pruned. A file with errors is never pruned, since an expired entry that doesn't validate would otherwise leave unreported, carrying its unchecked fields into the result. Which aliases is always explicit: the CLI prunes every alias when none is named, and the operation takes that as `All`, so an empty list of names is an error, never every alias. With nothing expired it writes nothing and exits 0.
 
 ## Analytics commands
 

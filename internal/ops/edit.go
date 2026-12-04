@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"slices"
+	"time"
 
 	"github.com/dvmrry/akamai-prolexic/internal/apperr"
 	"github.com/dvmrry/akamai-prolexic/internal/ncf"
@@ -210,6 +212,86 @@ func commitChange(path file, doc *ChangeDoc, ch *ncf.Change) (*ChangeDoc, error)
 		return nil, err
 	}
 	if err := writeFileAtomic(path, canon); err != nil {
+		return nil, err
+	}
+	doc.Written = true
+	return doc, nil
+}
+
+// PruneDoc is the result of prune: the expired entries taken out of the
+// file, and the findings that decided whether it was written.
+type PruneDoc struct {
+	output.Header
+	File     string        `json:"file"`
+	Ticket   string        `json:"ticket"`
+	Today    string        `json:"today" doc:"The date expiry was judged on (YYYY-MM-DD): an entry has expired once this is after its expires date."`
+	Aliases  []ncf.Pruned  `json:"aliases" doc:"The aliases that lost entries, in file order, each with the entries removed and the metadata they had."`
+	Written  bool          `json:"written" doc:"True when the file was rewritten. False when nothing had expired, or when an error finding blocked the change; the file is then untouched."`
+	Findings []ncf.Finding `json:"findings"`
+}
+
+func (*PruneDoc) SchemaID() string { return "prolexic.prune.v1" }
+
+func (d *PruneDoc) blocked() bool {
+	return slices.ContainsFunc(d.Findings, func(x ncf.Finding) bool { return x.Severity == ncf.Error })
+}
+
+func (d *PruneDoc) Outcome() error {
+	if d.blocked() {
+		return apperr.New(apperr.Validation, "%s: not written", d.File)
+	}
+	return nil
+}
+
+func (d *PruneDoc) WriteText(w io.Writer) error {
+	for _, p := range d.Aliases {
+		for _, e := range p.Entries {
+			fmt.Fprintf(w, "- %s %s (expired %s)\n", oneLine.Replace(p.Alias), oneLine.Replace(e.CIDR), oneLine.Replace(e.Expires))
+		}
+	}
+	if err := writeFindings(w, d.Findings); err != nil {
+		return err
+	}
+	verdict := "written"
+	switch {
+	case d.blocked():
+		verdict = "NOT written"
+	case !d.Written:
+		verdict = "nothing has expired"
+	}
+	_, err := fmt.Fprintf(w, "%s: %s (ticket %s, as of %s)\n", d.File, verdict, d.Ticket, d.Today)
+	return err
+}
+
+// PruneInput removes the expired entries from the desired file.
+type PruneInput struct {
+	File string // the desired file's path
+	ncf.PruneRequest
+}
+
+// Prune removes the entries whose expiry has passed and rewrites the file
+// canonically, unless a finding blocks it (ncf.Prune.Blocked). With nothing
+// expired it writes nothing.
+func (r *Runtime) Prune(in PruneInput) (*PruneDoc, error) {
+	defer lockFiles()()
+	f, raw, err := readDesired(r.file(in.File))
+	if err != nil {
+		return nil, err
+	}
+	c := r.checker()
+	p, err := c.RemoveExpired(f, raw, in.PruneRequest)
+	if err != nil {
+		return nil, err
+	}
+	doc := &PruneDoc{File: in.File, Ticket: in.Ticket, Today: c.Today.Format(time.DateOnly), Aliases: p.Pruned, Findings: p.Findings}
+	if p.Blocked() || len(p.Pruned) == 0 {
+		return doc, nil
+	}
+	canon, err := ncf.Canonical(p.File)
+	if err != nil {
+		return nil, err
+	}
+	if err := writeFileAtomic(r.file(in.File), canon); err != nil {
 		return nil, err
 	}
 	doc.Written = true

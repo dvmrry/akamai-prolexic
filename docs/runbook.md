@@ -100,6 +100,16 @@ Someone else is writing to the same alias. That includes `… is active, not thi
 
 The same goes for an alias the file creates: `an alias named X was created since the plan`, or an ambiguous create where the alias that appeared isn't this apply's, means someone else took the name. Nothing was activated.
 
+## Expired entries
+
+`validate` and `plan` warn `expired on YYYY-MM-DD` once an entry's `expires` date has passed. The warning doesn't block, and the plan keeps the entry: removing it is a change to the file, reviewed like any other.
+
+```
+prolexic prune --file desired.json --ticket SEC-124
+```
+
+This removes every expired entry (name aliases after `--file` to limit it), rewrites the file and lists what it took out, with each entry's ticket and reason. Open a pull request with the diff, then plan and apply as usual. If one alias would be emptied or fall below its type's minimum, nothing is written (exit 6, `count_limit`), for any alias. Removing those entries by hand empties the alias just the same: add the entries that should replace them (`prolexic add`), or prune the other aliases by name (`prolexic prune --file desired.json block-v4 --ticket T`) until that alias has a replacement. A file with any other error isn't pruned either: fix it first. With nothing expired, nothing is written and the exit is 0, so a scheduled pipeline can run it daily and open a pull request only when the file changed.
+
 ## Creating an alias
 
 Add it to the desired file with no `id` and an `ipVersion`, then `prolexic fmt` and review:

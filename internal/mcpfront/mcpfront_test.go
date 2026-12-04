@@ -121,7 +121,7 @@ func TestToolSchemas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writes := []string{"add", "plan", "fmt", "remove", "export"}
+	writes := []string{"add", "plan", "fmt", "prune", "remove", "export"}
 	for _, tl := range res.Tools {
 		var s map[string]any
 		b, _ := json.Marshal(tl.InputSchema)
@@ -259,7 +259,7 @@ func TestToolNames(t *testing.T) {
 	want := []string{
 		"acl_deployment", "acl_show", "acl_test", "acl_versions", "add", "alias_show", "alias_versions", "aliases_list",
 		"attack_show", "attacks_list", "customers", "events", "export", "fmt", "managed_acl", "managed_rule_hits",
-		"metrics", "plan", "protected", "remove", "routed_check", "routed_health", "routed_routes", "routed_sessions",
+		"metrics", "plan", "protected", "prune", "remove", "routed_check", "routed_health", "routed_routes", "routed_sessions",
 		"rule_hit_show", "rule_hits_list", "scrub_centers", "status", "target_show", "targets_list", "time_series",
 		"validate", "verify",
 	}
@@ -579,5 +579,21 @@ func TestWaitingChecksAreCapped(t *testing.T) {
 	}
 	if _, err := routedCheckTool.run(context.Background(), f, routedCheckArgs{Prefix: "203.0.113.0/24"}); apperr.KindOf(err) != apperr.Credentials {
 		t.Errorf("a check without a wait: %v (want it to reach the API)", err)
+	}
+}
+
+// prune with no aliases prunes every alias; an explicit empty list is an
+// error, never every alias.
+func TestPruneTool(t *testing.T) {
+	dir := t.TempDir()
+	writeDesired(t, dir, desired(ncf.Entry{CIDR: "192.0.2.0/25"}, ncf.Entry{CIDR: "198.51.100.7/32", Ticket: "SEC-1", Expires: "2026-10-01"}))
+	cs := connect(t, Options{Runtime: offline(), Root: dir})
+	texts, isErr := call(t, cs, "prune", map[string]any{"file": "desired.json", "aliases": []string{}, "ticket": "SEC-2"})
+	if !isErr {
+		t.Errorf("an empty list: %q", texts)
+	}
+	texts, isErr = call(t, cs, "prune", map[string]any{"file": "desired.json", "ticket": "SEC-2"})
+	if isErr || len(texts) == 0 || !strings.Contains(texts[0], `"written": true`) || !strings.Contains(texts[0], "198.51.100.7/32") {
+		t.Errorf("every alias: %v %q", isErr, texts)
 	}
 }

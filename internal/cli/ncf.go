@@ -88,6 +88,27 @@ func newRemoveCmd(a *app) *cobra.Command {
 	return cmd
 }
 
+func newPruneCmd(a *app) *cobra.Command {
+	var in ops.PruneInput
+	cmd := &cobra.Command{
+		Use:   "prune --file F [<alias>...] --ticket T",
+		Short: "remove expired entries from the desired file (offline)",
+		Long: "Removes every entry whose expiry has passed from the named aliases, or from every alias, and rewrites the desired file in canonical form. " +
+			"An entry expires the day after its expires date. plan only warns about an expired entry; prune is how the expiry takes effect, through the usual review, plan and apply. " +
+			"Offline validation runs first; on any error, such as an alias the prune would empty, nothing is written. With nothing expired, nothing is written and the exit is 0.",
+		Example: "  prolexic prune --file desired.json --ticket SEC-124\n  prolexic prune --file desired.json block-v4 --ticket SEC-124",
+		Args:    cobra.ArbitraryArgs,
+		RunE: a.run(func(_ context.Context, args []string) (output.Document, error) {
+			in.Aliases, in.All = args, len(args) == 0
+			return output.Doc(a.ops().Prune(in))
+		}),
+	}
+	fileFlag(cmd, &in.File)
+	cmd.Flags().StringVar(&in.Ticket, "ticket", "", "the ticket authorising the change (required)")
+	_ = cmd.MarkFlagRequired("ticket")
+	return cmd
+}
+
 // planArgs are the flags plan and apply share.
 type planArgs struct {
 	file        string

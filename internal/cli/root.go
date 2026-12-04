@@ -55,7 +55,7 @@ func (a *app) root() *cobra.Command {
 		Use:   "prolexic",
 		Short: "A CLI for Akamai Prolexic",
 		Long: "A CLI for Akamai Prolexic: Network Cloud Firewall aliases as a reviewed desired file, and read-only views across the Prolexic APIs.\n\n" +
-			"A change: edit the desired file (add, remove), then\n" +
+			"A change: edit the desired file (add, remove, prune), then\n" +
 			"  prolexic plan --file desired.json --out plan.json     (review the plan)\n" +
 			"  prolexic apply --file desired.json --plan plan.json   (writes; waits for production)\n" +
 			"  prolexic verify --plan plan.json                      (reads it back)\n\n" +
@@ -122,7 +122,7 @@ var sections = []struct {
 	id, title string
 	commands  []string
 }{
-	{"file", "Desired file:", []string{"validate", "fmt", "add", "remove", "export"}},
+	{"file", "Desired file:", []string{"validate", "fmt", "add", "remove", "prune", "export"}},
 	{"change", "Plan, apply and verify:", []string{"plan", "apply", "verify"}},
 	{"firewall", "Firewall, read-only:", []string{"status", "aliases", "acl", "rule-hits", "managed"}},
 	{"analytics", "Prolexic Analytics, read-only:", []string{"routed", "attacks", "events", "metrics", "time-series", "scrub-centers", "protected", "customers"}},
@@ -153,6 +153,7 @@ func (a *app) tree() []*cobra.Command {
 		newMetricsCmd(a),
 		newPlanCmd(a),
 		newProtectedCmd(a),
+		newPruneCmd(a),
 		newRemoveCmd(a),
 		group("routed", "Routed BGP sessions, routes and tunnel health",
 			newRoutedCheckCmd(a), newRoutedHealthCmd(a), newRoutedRoutesCmd(a), newRoutedSessionsCmd(a)),
