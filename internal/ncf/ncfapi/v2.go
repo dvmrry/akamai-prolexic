@@ -2,6 +2,7 @@ package ncfapi
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"mime/multipart"
@@ -304,9 +305,11 @@ func (s *V2) DeployedRules(ctx context.Context) ([]ncf.ACLRule, error) {
 	}
 	var resp struct {
 		RuleSet []struct {
-			Index   int    `json:"index"`
-			ACLText string `json:"aclText"`
-			Parsed  *struct {
+			Index     int    `json:"index"`
+			IPVersion string `json:"ipVersion"`
+			ACLText   string `json:"aclText"`
+			Parsed    *struct {
+				IPVersion          string `json:"ipVersion"`
 				Action             string `json:"action"`
 				SourceAddress      string `json:"sourceAddress"`
 				DestinationAddress string `json:"destinationAddress"`
@@ -326,9 +329,13 @@ func (s *V2) DeployedRules(ctx context.Context) ([]ncf.ACLRule, error) {
 		if r.Parsed == nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(r.ACLText)), "remark") {
 			continue
 		}
-		rule := ncf.ACLRule{Index: r.Index, Text: r.ACLText}
+		// Indexes count per IP version: the rule's family is part of its
+		// identity. Live sends it on the rule, and the parsed form has it too
+		// (lowercase there).
+		rule := ncf.ACLRule{IPVersion: strings.ToUpper(r.IPVersion), Index: r.Index, Text: r.ACLText}
 		if r.Parsed != nil {
 			rule.Action, rule.Source, rule.Destination = r.Parsed.Action, r.Parsed.SourceAddress, r.Parsed.DestinationAddress
+			rule.IPVersion = cmp.Or(rule.IPVersion, strings.ToUpper(r.Parsed.IPVersion))
 		}
 		out = append(out, rule)
 	}

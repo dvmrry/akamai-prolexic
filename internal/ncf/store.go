@@ -78,6 +78,9 @@ func (d Deployment) Failure() string {
 // alias's side needs it. Source and Destination are the parsed addresses,
 // which name an alias bare ("block-v4") or qualified ("SRC::<account>::block-v4").
 type ACLRule struct {
+	// IPVersion is "V4" or "V6" ("" when unknown): indexes count from 1 per
+	// IP version, so it is part of the rule's identity.
+	IPVersion   string
 	Index       int
 	Action      string
 	Source      string

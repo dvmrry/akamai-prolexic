@@ -73,7 +73,7 @@ func Export(ctx context.Context, store Store, existing *File, opts ExportOptions
 	// An alias no deployed rule references takes the fallback, except a DIPA
 	// alias: it lists destinations whatever uses it.
 	roleOf := func(l LiveAlias, fallback Role) Role {
-		if r, ok := DerivedRole(l.Name, l.ProdRules, rules); ok {
+		if r, ok := DerivedRole(l.Name, l.IPVersion, l.ProdRules, rules); ok {
 			return r
 		}
 		if l.Type == "DIPA" {
@@ -228,7 +228,7 @@ func Export(ctx context.Context, store Store, existing *File, opts ExportOptions
 	// An unreferenced one is a destination too, but declaring it would let its
 	// own entries vouch for themselves, so only the rules can.
 	for _, al := range aliases {
-		derived, ok := DerivedRole(al.Name, byID[al.ID].ProdRules, rules)
+		derived, ok := DerivedRole(al.Name, byID[al.ID].IPVersion, byID[al.ID].ProdRules, rules)
 		if ok && derived == RoleDestination && al.Type == "DIPA" && !slices.Contains(f.OwnSpace.Aliases, al.Name) {
 			f.OwnSpace.Aliases = append(f.OwnSpace.Aliases, al.Name)
 			res.OwnSpaceAdded = append(res.OwnSpaceAdded, al.Name)
