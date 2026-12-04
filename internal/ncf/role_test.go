@@ -54,7 +54,7 @@ func TestDerivedRole(t *testing.T) {
 		{"block-v4", []int{5}, "", false},
 	}
 	for _, tt := range tests {
-		got, ok := DerivedRole(tt.name, tt.indexes, rules)
+		got, ok := DerivedRole(tt.name, "", tt.indexes, rules)
 		if got != tt.want || ok != tt.ok {
 			t.Errorf("DerivedRole(%s, %v) = %q, %v; want %q, %v", tt.name, tt.indexes, got, ok, tt.want, tt.ok)
 		}
@@ -76,7 +76,7 @@ func TestMentionsIsWholeName(t *testing.T) {
 	// The round-11 case: a destination alias whose name is part of the
 	// source alias's name in its own rule derives destination, not unknown.
 	rules := RulesByIndex([]ACLRule{{Index: 1, Action: "deny", Source: "SRC::A-EXAMPLE::edge-block", Destination: "edge"}})
-	if r, ok := DerivedRole("edge", []int{1}, rules); r != RoleDestination || !ok {
+	if r, ok := DerivedRole("edge", "", []int{1}, rules); r != RoleDestination || !ok {
 		t.Errorf("DerivedRole(edge) = %q, %v; want destination", r, ok)
 	}
 }
@@ -86,14 +86,14 @@ func TestMentionsIsWholeName(t *testing.T) {
 // rules that are readable. Duplicated indexes are unknown the same way.
 func TestDerivedRoleNeedsEveryRule(t *testing.T) {
 	permit := ACLRule{Index: 1, Action: "permit", Source: "SRC::A-EXAMPLE::block-v4", Destination: "protected-dst"}
-	if role, ok := DerivedRole("block-v4", []int{1, 2}, RulesByIndex([]ACLRule{permit})); ok {
+	if role, ok := DerivedRole("block-v4", "", []int{1, 2}, RulesByIndex([]ACLRule{permit})); ok {
 		t.Errorf("rule 2 missing: derived %s", role)
 	}
 	deny := ACLRule{Index: 1, Action: "deny", Source: "SRC::A-EXAMPLE::block-v4", Destination: "protected-dst"}
-	if role, ok := DerivedRole("block-v4", []int{1}, RulesByIndex([]ACLRule{deny, permit})); ok {
+	if role, ok := DerivedRole("block-v4", "", []int{1}, RulesByIndex([]ACLRule{deny, permit})); ok {
 		t.Errorf("index 1 duplicated: derived %s", role)
 	}
-	if role, ok := DerivedRole("block-v4", []int{1}, RulesByIndex([]ACLRule{permit})); !ok || role != RoleAllow {
+	if role, ok := DerivedRole("block-v4", "", []int{1}, RulesByIndex([]ACLRule{permit})); !ok || role != RoleAllow {
 		t.Errorf("every rule readable: %s %v", role, ok)
 	}
 }
@@ -106,14 +106,14 @@ func TestDerivedRoleSeesUnlistedRules(t *testing.T) {
 		{Index: 1, Action: "permit", Source: "SRC::A-EXAMPLE::block-v4", Destination: "any"},
 		{Index: 2, Action: "deny", Source: "SRC::A-EXAMPLE::block-v4", Destination: "protected-dst"},
 	})
-	if role, ok := DerivedRole("block-v4", []int{1}, rules); ok {
+	if role, ok := DerivedRole("block-v4", "", []int{1}, rules); ok {
 		t.Errorf("deny rule 2 unlisted: derived %s", role)
 	}
 	other := RulesByIndex([]ACLRule{
 		{Index: 1, Action: "permit", Source: "SRC::A-EXAMPLE::block-v4", Destination: "any"},
 		{Index: 2, Action: "deny", Source: "SRC::A-EXAMPLE::other", Destination: "any"},
 	})
-	if role, ok := DerivedRole("block-v4", []int{1}, other); !ok || role != RoleAllow {
+	if role, ok := DerivedRole("block-v4", "", []int{1}, other); !ok || role != RoleAllow {
 		t.Errorf("an unlisted rule about another alias: %s %v", role, ok)
 	}
 }
@@ -126,14 +126,14 @@ func TestDerivedRoleSeesEveryRule(t *testing.T) {
 	permit := ACLRule{Index: 1, Action: "permit", Source: "SRC::A-EXAMPLE::block-v4", Destination: "any"}
 	deny := ACLRule{Index: 2, Action: "deny", Source: "SRC::A-EXAMPLE::block-v4", Destination: "protected-dst"}
 	other := ACLRule{Index: 2, Action: "permit", Source: "SRC::A-EXAMPLE::other", Destination: "any"}
-	if role, ok := DerivedRole("block-v4", []int{1}, RulesByIndex([]ACLRule{permit, deny, other})); ok {
+	if role, ok := DerivedRole("block-v4", "", []int{1}, RulesByIndex([]ACLRule{permit, deny, other})); ok {
 		t.Errorf("unlisted deny at a duplicated index: derived %s", role)
 	}
 	unparsed := ACLRule{Index: 2, Text: "deny ip SRC::A-EXAMPLE::block-v4 any"}
-	if role, ok := DerivedRole("block-v4", []int{1}, RulesByIndex([]ACLRule{permit, unparsed})); ok {
+	if role, ok := DerivedRole("block-v4", "", []int{1}, RulesByIndex([]ACLRule{permit, unparsed})); ok {
 		t.Errorf("unlisted unparsed rule naming the alias: derived %s", role)
 	}
-	if role, ok := DerivedRole("block-v4", []int{1, 2}, RulesByIndex([]ACLRule{permit, unparsed})); ok {
+	if role, ok := DerivedRole("block-v4", "", []int{1, 2}, RulesByIndex([]ACLRule{permit, unparsed})); ok {
 		t.Errorf("listed unparsed rule: derived %s", role)
 	}
 }
@@ -150,5 +150,40 @@ func TestRefersToIgnoresAddresses(t *testing.T) {
 	}
 	if !refersTo("SRC::A-EXAMPLE::cafe", "cafe") || !refersTo("cafe", "cafe") {
 		t.Error("real references to cafe are no longer recognised")
+	}
+}
+
+// Rule indexes count from 1 per IP version, so a V4 and a V6 rule can share
+// an index. An alias's indexes are within its own IP version: each side is
+// derived from its own family's rule, not left unverified for sharing an
+// index with the other's. A rule whose IP version isn't known still counts
+// at its index for either family.
+func TestDerivedRoleKeysRulesByIPVersion(t *testing.T) {
+	v4 := ACLRule{IPVersion: "V4", Index: 1, Action: "permit", Source: "SRC::A-EXAMPLE::example-a", Destination: "protected-dst"}
+	v6 := ACLRule{IPVersion: "v6", Index: 1, Action: "deny", Source: "SRC::A-EXAMPLE::example-b", Destination: "protected-dst-v6"}
+	rules := RulesByIndex([]ACLRule{v4, v6})
+	for _, tt := range []struct {
+		name, ipVersion string
+		want            Role
+		ok              bool
+	}{
+		{"example-a", "V4", RoleAllow, true},
+		{"example-b", "V6", RoleDeny, true},
+		{"protected-dst", "V4", RoleDestination, true},
+		// A V6 alias listing index 1 means the V6 rule, which doesn't name it.
+		{"example-a", "V6", "", false},
+		// An alias of unknown family can't say which rule its index means.
+		{"example-a", "", "", false},
+	} {
+		got, ok := DerivedRole(tt.name, tt.ipVersion, []int{1}, rules)
+		if got != tt.want || ok != tt.ok {
+			t.Errorf("DerivedRole(%s, %s) = %q, %v; want %q, %v", tt.name, tt.ipVersion, got, ok, tt.want, tt.ok)
+		}
+	}
+	// A rule of unknown family at the alias's index might be the alias's:
+	// it still makes the side unverified.
+	unknown := ACLRule{Index: 1, Action: "deny", Source: "SRC::A-EXAMPLE::example-a", Destination: "any"}
+	if got, ok := DerivedRole("example-a", "V4", []int{1}, RulesByIndex([]ACLRule{v4, unknown})); ok {
+		t.Errorf("an unknown-family rule at the index was ignored: %q", got)
 	}
 }
