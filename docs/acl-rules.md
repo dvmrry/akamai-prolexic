@@ -78,6 +78,7 @@ prolexic verify --plan plan.json
   - **A deny rule must not block own space as its source.** A literal source prefix that overlaps own space, or `ASN::` naming one of our ASNs, is an `own_space` error. Section 3 covers an alias source. `any` as a deny source is allowed: "deny everything else to this destination" is a normal last rule.
   - **Destinations must be the account's** (like `dipa_not_own_space`), so a refused destination is caught before apply.
   - **The removal threshold applies to rules** (10 per apply, raised with `--max-removals` as for entries).
+  - **The account's rule limit** comes from the same account-usage read as the alias limits (`aclRules`: limit, enabled, disabled). A rule set past it is an error (`acl_rule_limit`) before apply, so `EXCEEDS_ACL_LIMIT` never reaches a write. Limits are read, never hard-coded: by default an account has 20 SOURCE, 20 DIPA and 10 BIG aliases, and an upgrade to 500 ACL rules doubles them.
 - **Our own parser, strict.** The checks need each rule's action, protocol, source and destination. Live gives a parsed form only for rules it already has, so `internal/ncf` parses the rule grammar itself. A rule it can't read is an error until the parser learns that form. It starts from the forms the live rule sets use, and `make fuzz` covers it. For a rule live already has, its parse must agree with live's parsed form: a disagreement is a parser bug and a `rule_parse_mismatch` error, not something to guess around.
   - **The grammar is in login-only techdocs** (the "cloud firewall ACL syntax" and "ACL selector types" pages the spec links to). It goes in `spec/` like the API specs, and the parser is written from it, never from guesses. The parser isn't started until it's there.
   - **Selectors** (from the spec): a literal address, a CIDR or a **hostname**; a customer alias; an Akamai-managed alias; `GEO::`; `ASN::`; and `any`. A hostname can't be own-space checked offline (it resolves later, to anything), so a deny rule with a hostname source is refused (`rule_hostname_source`).
@@ -118,5 +119,4 @@ Every one of these needs an account where an ACL change is acceptable. Control C
 - What production carries after a `FAILED` deployment, presumably the previous version.
 - How long a deployment takes, which sets the production wait's timeout.
 - Whether a deployed version's rules can name an alias created minutes earlier.
-- The account's rule limit, and where to read it before apply (none of the reads seems to return it).
 - Whether a deployment through the API also leaves a clone of production as a draft, as the one seen did. If it doesn't, there is only the Control Center habit to rely on, and both paths (fill the clone, create a draft) need testing.
