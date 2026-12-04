@@ -142,9 +142,9 @@ The existing phases, with the ACL added:
 - `acl test --rules rules.json` (told apart from a text file by its schema) tests the proposed rule set. It needs credentials the analyzer accepts: a read key gets 403 and a write key may get 404, so a pull request build can't run it with the read key. The analyzer resolves alias names against live, so for a pull request that also changes or creates an alias, the test sees today's entries.
 - MCP: `plan` takes the rules file too. There is still no apply tool.
 
-## Before building: a fix in today's code
+## Rule identity
 
-Rule identity is IP version and index together, but today's role derivation keys deployed rules by index alone (`ACLRule`, `RuleSet`, the deployed-rules read). With any V6 rule, two rules share an index, and every alias at that index is `role_unverified` or `dipa_unverified`. An alias's `aclRuleIndexes` are within its IP version, so the fix is to read rules with their IP version and resolve an alias's indexes in its own family. The account seen has V4 rules only, so nothing fails today. It's a fix of its own, before the ACL work builds on the same keys.
+Rules are identified by IP version and index together. Today's role derivation does that since v0.4.1, which reads each deployed rule's IP version and resolves an alias's indexes within its own family. The ACL work builds on the same keys.
 
 ## Decided (2026-12-04)
 
