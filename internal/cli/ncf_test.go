@@ -234,6 +234,48 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+// prune takes out what has expired (the clock says 2026-10-14), keeps what
+// expires today, and with nothing left to take writes nothing and exits 0.
+func TestPrune(t *testing.T) {
+	expiring := strings.Replace(desiredFixture, `"198.51.100.7/32"`, `{
+          "cidr": "198.51.100.7/32",
+          "ticket": "SEC-1",
+          "expires": "2026-10-13"
+        },
+        {
+          "cidr": "198.51.100.8/32",
+          "ticket": "SEC-2",
+          "expires": "2026-10-14"
+        }`, 1)
+	p := writeDesired(t, expiring)
+	if r := runCLI(t, ncfEnv(Env{}), "fmt", "--file", p, "--check"); r.code != 0 {
+		t.Fatalf("the fixture isn't canonical: %s", r.stderr)
+	}
+	r := runCLI(t, ncfEnv(Env{}), "prune", "--file", p, "--ticket", "SEC-11")
+	if r.code != 0 {
+		t.Fatalf("exit = %d: %s", r.code, r.stderr)
+	}
+	doc := decode[ops.PruneDoc](t, r.stdout, "prolexic.prune.v1")
+	if !doc.Written || doc.Ticket != "SEC-11" || doc.Today != "2026-10-14" || len(doc.Aliases) != 1 ||
+		doc.Aliases[0].Alias != "block-v4" || len(doc.Aliases[0].Entries) != 1 || doc.Aliases[0].Entries[0].Ticket != "SEC-1" {
+		t.Errorf("doc = %+v", doc)
+	}
+	if got := readFile(t, p); strings.Contains(got, "198.51.100.7") || !strings.Contains(got, "198.51.100.8") {
+		t.Errorf("file = %s", got)
+	}
+
+	before := readFile(t, p)
+	r = runCLI(t, ncfEnv(Env{}), "prune", "--file", p, "--ticket", "SEC-11", "--format", "text")
+	if r.code != 0 || !strings.Contains(r.stdout, "nothing has expired") || readFile(t, p) != before {
+		t.Errorf("nothing expired: exit = %d, out = %s", r.code, r.stdout)
+	}
+
+	r = runCLI(t, ncfEnv(Env{}), "prune", "--file", p, "block-v9", "--ticket", "SEC-11")
+	if r.code != exitCode(apperr.Validation) {
+		t.Errorf("an unknown alias: exit = %d", r.code)
+	}
+}
+
 // ncfAPI is a fake account over NCF v2 and Analytics.
 func ncfAPI(t *testing.T) *fakeAPI {
 	api, _ := ncfAPIState(t)

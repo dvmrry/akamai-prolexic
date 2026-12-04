@@ -38,7 +38,7 @@ prolexic validate --file desired.json
 
 ## Making a change
 
-Edit the desired file with `add` and `remove` (they keep it canonical and record the ticket), open a PR, then:
+Edit the desired file with `add`, `remove` and `prune` (they keep it canonical and record the ticket), open a PR, then:
 
 ```
 # on the PR: the reviewer reads the text; the JSON is the artifact
@@ -80,7 +80,7 @@ The exit codes are a contract:
 claude mcp add prolexic -- prolexic mcp --root /path/to/desired-state-repo
 ```
 
-- It reads live state with the read credentials, and edits the local desired file (`add`, `remove`, `fmt`, `export`, `plan`).
+- It reads live state with the read credentials, and edits the local desired file (`add`, `remove`, `prune`, `fmt`, `export`, `plan`).
 - There is no apply, and the front refuses write credentials. Changes reach the firewall through version control: a pull request, the reviewed plan, and CI's `apply`.
 - File paths are confined to `--root` (default: the working directory); a symbolic link can't lead out of it.
 - Every tool returns the document the CLI prints as JSON, with invisible characters escaped, since API text reaches the model.

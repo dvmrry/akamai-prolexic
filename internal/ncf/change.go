@@ -135,13 +135,19 @@ func (c *Checker) change(f *File, raw []byte, name string) (*Change, *Alias, err
 		return nil, nil, apperr.New(apperr.Validation, "no alias %q in the desired file", name)
 	}
 	g.Aliases[i].Entries = slices.Clone(g.Aliases[i].Entries)
-	ch := &Change{File: &g, Alias: name, Entries: []Entry{}, Findings: []Finding{}, added: map[string]bool{}}
+	ch := &Change{File: &g, Alias: name, Entries: []Entry{}, Findings: handEdited(raw), added: map[string]bool{}}
+	return ch, &g.Aliases[i], nil
+}
+
+// handEdited is the finding that blocks changing a file that isn't in
+// canonical form, so was hand-edited: none for a canonical file.
+func handEdited(raw []byte) []Finding {
 	if pre, _, err := Decode(bytes.NewReader(raw)); err == nil {
 		if canon, err := Canonical(pre); err == nil && !bytes.Equal(canon, raw) {
-			ch.Findings = append(ch.Findings, Finding{Severity: Error, Code: "not_canonical", Message: "the file was hand-edited (not canonical); run prolexic fmt and review before changing it"})
+			return []Finding{{Severity: Error, Code: "not_canonical", Message: "the file was hand-edited (not canonical); run prolexic fmt and review before changing it"}}
 		}
 	}
-	return ch, &g.Aliases[i], nil
+	return []Finding{}
 }
 
 // field is a required request field: its name, for messages, and value.
@@ -153,6 +159,12 @@ func required(entries []string, fields ...field) error {
 	if len(entries) == 0 {
 		return apperr.New(apperr.Usage, "no entries to change")
 	}
+	return oneLine(fields...)
+}
+
+// oneLine refuses a required field that is blank or not one line of
+// visible text.
+func oneLine(fields ...field) error {
 	for _, f := range fields {
 		if strings.TrimSpace(f.value) == "" {
 			return apperr.New(apperr.Usage, "a %s is required", f.name)

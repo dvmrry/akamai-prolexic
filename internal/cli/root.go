@@ -122,7 +122,7 @@ var sections = []struct {
 	id, title string
 	commands  []string
 }{
-	{"file", "Desired file:", []string{"validate", "fmt", "add", "remove", "export"}},
+	{"file", "Desired file:", []string{"validate", "fmt", "add", "remove", "prune", "export"}},
 	{"change", "Plan, apply and verify:", []string{"plan", "apply", "verify"}},
 	{"firewall", "Firewall, read-only:", []string{"status", "aliases", "acl", "rule-hits", "managed"}},
 	{"analytics", "Prolexic Analytics, read-only:", []string{"routed", "attacks", "events", "metrics", "time-series", "scrub-centers", "protected", "customers"}},
@@ -153,6 +153,7 @@ func (a *app) tree() []*cobra.Command {
 		newMetricsCmd(a),
 		newPlanCmd(a),
 		newProtectedCmd(a),
+		newPruneCmd(a),
 		newRemoveCmd(a),
 		group("routed", "Routed BGP sessions, routes and tunnel health",
 			newRoutedCheckCmd(a), newRoutedHealthCmd(a), newRoutedRoutesCmd(a), newRoutedSessionsCmd(a)),

@@ -88,6 +88,14 @@ func (e Entry) HasMetadata() bool {
 	return e.Ticket != "" || e.Reason != "" || e.Added != "" || e.Expires != ""
 }
 
+// Expired reports whether e's expiry has passed on today: the day after the
+// date it gives. One with no expiry, or an unreadable one (which validation
+// reports), never expires.
+func (e Entry) Expired(today time.Time) bool {
+	d, err := ParseDate(e.Expires)
+	return e.Expires != "" && err == nil && d.Before(today)
+}
+
 type entryObject Entry // no methods: the plain struct encoding
 
 func (e Entry) MarshalJSON() ([]byte, error) {

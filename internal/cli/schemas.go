@@ -33,6 +33,7 @@ func documents() []output.Document {
 		&ops.ManagedRuleHitsDoc{},
 		&ops.MetricsDoc{},
 		&ops.PlanDoc{},
+		&ops.PruneDoc{},
 		&DoctorDoc{},
 		&ops.ProtectedDoc{},
 		&ops.RuleHitDoc{},

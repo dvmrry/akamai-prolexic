@@ -249,10 +249,8 @@ func (c *Checker) validateEntries(a Alias, own []netip.Prefix) []Finding {
 				add(Error, "metadata_date", key, "%s %q is not YYYY-MM-DD", field.name, field.val)
 			}
 		}
-		if e.Expires != "" {
-			if d, err := ParseDate(e.Expires); err == nil && d.Before(c.Today) {
-				add(Warning, "expired", key, "expired on %s", e.Expires)
-			}
+		if e.Expired(c.Today) {
+			add(Warning, "expired", key, "expired on %s", e.Expires)
 		}
 		if v.Kind() != KindPrefix && !slices.Contains(geoASNTypes, a.Type) {
 			add(Error, "entry_type", key, "%s alias %s can't hold GEO:: or ASN:: entries", a.Type, a.Name)

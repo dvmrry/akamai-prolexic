@@ -46,6 +46,7 @@ prolexic [flags]
 * [prolexic metrics](prolexic_metrics.md)	 - traffic metrics per customer name
 * [prolexic plan](prolexic_plan.md)	 - diff the desired file against live and validate it
 * [prolexic protected](prolexic_protected.md)	 - prefixes and AS numbers treated as own space, per customer name
+* [prolexic prune](prolexic_prune.md)	 - remove expired entries from the desired file (offline)
 * [prolexic remove](prolexic_remove.md)	 - remove entries from an alias in the desired file (offline)
 * [prolexic routed](prolexic_routed.md)	 - Routed BGP sessions, routes and tunnel health
 * [prolexic rule-hits](prolexic_rule-hits.md)	 - ACL rule match statistics

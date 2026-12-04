@@ -121,7 +121,7 @@ func TestToolSchemas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writes := []string{"add", "plan", "fmt", "remove", "export"}
+	writes := []string{"add", "plan", "fmt", "prune", "remove", "export"}
 	for _, tl := range res.Tools {
 		var s map[string]any
 		b, _ := json.Marshal(tl.InputSchema)
@@ -259,7 +259,7 @@ func TestToolNames(t *testing.T) {
 	want := []string{
 		"acl_deployment", "acl_show", "acl_test", "acl_versions", "add", "alias_show", "alias_versions", "aliases_list",
 		"attack_show", "attacks_list", "customers", "events", "export", "fmt", "managed_acl", "managed_rule_hits",
-		"metrics", "plan", "protected", "remove", "routed_check", "routed_health", "routed_routes", "routed_sessions",
+		"metrics", "plan", "protected", "prune", "remove", "routed_check", "routed_health", "routed_routes", "routed_sessions",
 		"rule_hit_show", "rule_hits_list", "scrub_centers", "status", "target_show", "targets_list", "time_series",
 		"validate", "verify",
 	}
