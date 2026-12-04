@@ -597,3 +597,21 @@ func TestPruneTool(t *testing.T) {
 		t.Errorf("every alias: %v %q", isErr, texts)
 	}
 }
+
+// Given rules are checked before anything reaches the API: an empty list is
+// no rules, not a request to test production, and a version with them is
+// refused.
+func TestACLTestGivenRulesRefused(t *testing.T) {
+	cs := connect(t, Options{Runtime: offline(), Root: t.TempDir()})
+	packets := []any{map[string]any{"protocol": "ip", "srcIp": "192.0.2.1", "dstIp": "198.51.100.1"}}
+	for name, args := range map[string]map[string]any{
+		"empty":        {"packets": packets, "rules": []string{}},
+		"with version": {"packets": packets, "rules": []string{"permit ip any any"}, "version": 8},
+		"blank rule":   {"packets": packets, "rules": []string{"permit ip any any", " "}},
+	} {
+		texts, isErr := call(t, cs, "acl_test", args)
+		if !isErr || !strings.Contains(texts[len(texts)-1], `"kind": "usage"`) {
+			t.Errorf("%s: %v %q", name, isErr, texts)
+		}
+	}
+}

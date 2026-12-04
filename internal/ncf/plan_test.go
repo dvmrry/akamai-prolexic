@@ -596,3 +596,22 @@ func TestPlanRefusesAnUnverifiedDIPAAlias(t *testing.T) {
 		t.Errorf("findings = %v", findingCodes(p.Findings))
 	}
 }
+
+// A V4 and a V6 rule both at index 1 are different rules: the V4 alias's
+// index means the V4 one. Keyed by index alone, both aliases went
+// unverified, and the protected-destination one failed the plan.
+func TestPlanKeysDeployedRulesByIPVersion(t *testing.T) {
+	s := world()
+	s.Rules = []ncf.ACLRule{
+		{IPVersion: "V4", Index: 1, Action: "permit", Source: "SRC::A-EXAMPLE::block-v4", Destination: "protected-dst"},
+		{IPVersion: "V6", Index: 1, Action: "deny", Source: "SRC::A-EXAMPLE::example-v6", Destination: "protected-dst-v6"},
+	}
+	s.UseInRule(101, 1)
+	s.UseInRule(102, 1)
+	f := desired("203.0.113.0/26")
+	f.Aliases[0].Role = ncf.RoleAllow
+	p := plan(t, s, f, ncf.PlanOptions{MaxRemovals: -1, LiveOwnSpace: noLive})
+	if got := findingCodes(p.Findings); len(got) != 0 || p.Aliases[0].RoleSource != "rules" {
+		t.Errorf("findings = %q, roleSource = %q; want the V4 rule's allow, verified", got, p.Aliases[0].RoleSource)
+	}
+}

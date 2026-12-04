@@ -268,3 +268,86 @@ func TestACLTestResultsMustMatchPacketIDs(t *testing.T) {
 		})
 	}
 }
+
+func TestACLTestGivenRules(t *testing.T) {
+	api := newFakeAPI(t)
+	analyzerFixtures(api)
+	file := filepath.Join(t.TempDir(), "proposed.acl")
+	if err := os.WriteFile(file, []byte("# the test rule goes first\ndeny tcp object-group example-a host 198.51.100.240\n\n  permit udp any any  \r\ndeny ip any 198.51.100.0/24\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := runCLI(t, ncfEnv(api.env()), "acl", "test", "--rules", file, "--src", "192.0.2.9", "--dst", "198.51.100.240", "--proto", "udp")
+	if r.code != 0 {
+		t.Fatalf("exit = %d: %s%s", r.code, r.stdout, r.stderr)
+	}
+	doc := decode[ops.ACLTestDoc](t, r.stdout, "prolexic.acl-test.v1")
+	if !doc.Given || doc.Version != 0 || doc.Production || doc.RulesTested != 3 || doc.Results[0].Rule == nil ||
+		doc.Results[0].Rule.Index != 2 || doc.Results[0].Rule.ACLText != "permit udp any any" {
+		t.Errorf("doc = %+v rule %+v", doc, doc.Results[0].Rule)
+	}
+	if strings.Contains(r.stdout, `"version"`) {
+		t.Errorf("given rules report a version:\n%s", r.stdout)
+	}
+	req := lastAnalyzerReq(t, api)
+	want := []string{"deny tcp object-group example-a host 198.51.100.240", "permit udp any any", "deny ip any 198.51.100.0/24"}
+	if len(req.Rules) != len(want) {
+		t.Fatalf("sent %+v", req.Rules)
+	}
+	for i, rule := range req.Rules {
+		if rule.Index != i+1 || rule.IPVersion != "V4" || rule.ACLText != want[i] {
+			t.Errorf("rule %d = %+v", i, rule)
+		}
+	}
+	for _, c := range api.calls {
+		if c.Method != "POST" {
+			t.Errorf("given rules read the ACL: %s %s", c.Method, c.Path)
+		}
+	}
+	r = runCLI(t, ncfEnv(api.env()), "acl", "test", "--rules", file, "--src", "192.0.2.9", "--dst", "198.51.100.240", "--format", "text")
+	if !strings.Contains(r.stdout, "Given rules, 3 V4 rules tested") || !strings.Contains(r.stdout, "#3 deny ip any 198.51.100.0/24") {
+		t.Errorf("text:\n%s", r.stdout)
+	}
+}
+
+func TestACLTestGivenRulesUsageErrors(t *testing.T) {
+	api := newFakeAPI(t)
+	analyzerFixtures(api)
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	ok := write("ok.acl", "permit ip any any\n")
+	packet := []string{"--src", "192.0.2.9", "--dst", "198.51.100.5"}
+	for name, args := range map[string][]string{
+		"with version":   {"--rules", ok, "--version", "8"},
+		"with version 0": {"--rules", ok, "--version", "0"},
+		"no rules":       {"--rules", write("empty.acl", "# nothing yet\n\n")},
+		"invisible":      {"--rules", write("bidi.acl", "permit ip any any\ndeny ip any \u202e198.51.100.0/24\n")},
+		"too many":       {"--rules", write("many.acl", strings.Repeat("permit ip any any\n", 501))},
+	} {
+		r := runCLI(t, ncfEnv(api.env()), append(append([]string{"acl", "test"}, args...), packet...)...)
+		if r.code != exitCode(apperr.Usage) {
+			t.Errorf("%s: exit = %d: %s%s", name, r.code, r.stdout, r.stderr)
+		}
+	}
+	if r := runCLI(t, ncfEnv(api.env()), append([]string{"acl", "test", "--rules", filepath.Join(dir, "absent.acl")}, packet...)...); r.code != exitCode(apperr.NotFound) {
+		t.Errorf("absent file: exit = %d: %s%s", r.code, r.stdout, r.stderr)
+	}
+	if len(api.calls) != 0 {
+		t.Errorf("a rejected rules file reached the API: %+v", api.calls)
+	}
+}
+
+func TestACLTest404SaysTheServiceAnswered(t *testing.T) {
+	api := newFakeAPI(t)
+	analyzerFixtures(api)
+	api.json(analyzerRoute, 404, `{"title":"Resource Not Found","status":404}`)
+	r := runCLI(t, ncfEnv(api.env()), "acl", "test", "--src", "192.0.2.9", "--dst", "198.51.100.5")
+	if r.code != exitCode(apperr.NotFound) || !strings.Contains(r.stderr+r.stdout, "may not be enabled for this account") {
+		t.Errorf("exit = %d: %s%s", r.code, r.stdout, r.stderr)
+	}
+}
