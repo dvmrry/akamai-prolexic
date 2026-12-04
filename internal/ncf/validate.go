@@ -177,7 +177,7 @@ func (c *Checker) Validate(f *File, raw []byte) []Finding {
 
 	if raw != nil {
 		if canon, err := Canonical(f); err == nil && !bytes.Equal(raw, canon) {
-			add(Error, "not_canonical", "", "", "the file is not in canonical form; it is machine-owned: change it with add, remove or export, or run fmt")
+			add(Error, "not_canonical", "", "", "the file is not in canonical form; it is machine-owned: change it with add, remove, prune or export, or run fmt")
 		}
 	}
 	return out

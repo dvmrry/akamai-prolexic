@@ -506,8 +506,9 @@ var removeTool = tool[removeArgs]{
 
 type pruneArgs struct {
 	fileArg
-	Aliases []string `json:"aliases,omitempty" doc:"The aliases to prune, by name; every alias when absent."`
-	Ticket  string   `json:"ticket" doc:"The ticket authorising the change."`
+	// A pointer: absent prunes every alias, while an empty list is an error.
+	Aliases *[]string `json:"aliases,omitempty" doc:"The aliases to prune, by name; every alias when absent. An empty list is an error."`
+	Ticket  string    `json:"ticket" doc:"The ticket authorising the change."`
 }
 
 var pruneTool = tool[pruneArgs]{
@@ -518,7 +519,11 @@ var pruneTool = tool[pruneArgs]{
 		if err != nil {
 			return nil, err
 		}
-		return output.Doc(f.rt.Prune(ops.PruneInput{File: p, PruneRequest: ncf.PruneRequest{Aliases: a.Aliases, Ticket: a.Ticket}}))
+		req := ncf.PruneRequest{All: a.Aliases == nil, Ticket: a.Ticket}
+		if a.Aliases != nil {
+			req.Aliases = *a.Aliases
+		}
+		return output.Doc(f.rt.Prune(ops.PruneInput{File: p, PruneRequest: req}))
 	},
 }
 

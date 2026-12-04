@@ -21,7 +21,7 @@ const DesiredSchemaID = "prolexic.desired.v1"
 const MaxFileSize = 16 << 20
 
 // File is the desired file. It is machine-owned: written only by export,
-// add, remove and fmt, always in canonical form (see Canonical).
+// add, remove, prune and fmt, always in canonical form (see Canonical).
 type File struct {
 	JSONSchema string `json:"$schema,omitempty" doc:"Optional reference to this schema, for editor validation."`
 	Schema     string `json:"schema" enum:"prolexic.desired.v1"`

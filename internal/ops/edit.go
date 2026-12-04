@@ -246,7 +246,7 @@ func (d *PruneDoc) Outcome() error {
 func (d *PruneDoc) WriteText(w io.Writer) error {
 	for _, p := range d.Aliases {
 		for _, e := range p.Entries {
-			fmt.Fprintf(w, "- %s %s (expired %s)\n", p.Alias, e.CIDR, e.Expires)
+			fmt.Fprintf(w, "- %s %s (expired %s)\n", oneLine.Replace(p.Alias), oneLine.Replace(e.CIDR), oneLine.Replace(e.Expires))
 		}
 	}
 	if err := writeFindings(w, d.Findings); err != nil {

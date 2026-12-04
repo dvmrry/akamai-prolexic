@@ -108,7 +108,7 @@ The same goes for an alias the file creates: `an alias named X was created since
 prolexic prune --file desired.json --ticket SEC-124
 ```
 
-This removes every expired entry (name aliases after `--file` to limit it), rewrites the file and lists what it took out, with each entry's ticket and reason. Open a pull request with the diff, then plan and apply as usual. If one alias would be emptied or fall below its type's minimum, nothing is written (exit 6, `count_limit`): replace or remove that alias's entries by hand first. With nothing expired, nothing is written and the exit is 0, so a scheduled pipeline can run it daily and open a pull request only when the file changed.
+This removes every expired entry (name aliases after `--file` to limit it), rewrites the file and lists what it took out, with each entry's ticket and reason. Open a pull request with the diff, then plan and apply as usual. If one alias would be emptied or fall below its type's minimum, nothing is written (exit 6, `count_limit`), for any alias. Removing those entries by hand empties the alias just the same: add the entries that should replace them (`prolexic add`), or prune the other aliases by name (`prolexic prune --file desired.json block-v4 --ticket T`) until that alias has a replacement. A file with any other error isn't pruned either: fix it first. With nothing expired, nothing is written and the exit is 0, so a scheduled pipeline can run it daily and open a pull request only when the file changed.
 
 ## Creating an alias
 

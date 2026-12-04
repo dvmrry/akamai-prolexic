@@ -274,6 +274,12 @@ func TestPrune(t *testing.T) {
 	if r.code != exitCode(apperr.Validation) {
 		t.Errorf("an unknown alias: exit = %d", r.code)
 	}
+	// A blank name, as from an unset variable, is a usage error, never every
+	// alias.
+	r = runCLI(t, ncfEnv(Env{}), "prune", "--file", p, "", "--ticket", "SEC-11")
+	if r.code != exitCode(apperr.Usage) {
+		t.Errorf("a blank alias: exit = %d", r.code)
+	}
 }
 
 // ncfAPI is a fake account over NCF v2 and Analytics.

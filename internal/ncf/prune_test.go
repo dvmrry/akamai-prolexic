@@ -27,7 +27,7 @@ func pruneFile() *ncf.File {
 
 func TestRemoveExpired(t *testing.T) {
 	f := pruneFile()
-	p, err := checker().RemoveExpired(f, canonical(t, f), ncf.PruneRequest{Ticket: "SEC-9"})
+	p, err := checker().RemoveExpired(f, canonical(t, f), ncf.PruneRequest{All: true, Ticket: "SEC-9"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestRemoveExpiredFromNamedAliases(t *testing.T) {
 
 func TestRemoveExpiredWithNothingExpired(t *testing.T) {
 	f := desired("192.0.2.0/25")
-	p, err := checker().RemoveExpired(f, canonical(t, f), ncf.PruneRequest{Ticket: "SEC-9"})
+	p, err := checker().RemoveExpired(f, canonical(t, f), ncf.PruneRequest{All: true, Ticket: "SEC-9"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestRemoveExpiredWithNothingExpired(t *testing.T) {
 func TestRemoveExpiredBlocked(t *testing.T) {
 	f := desired()
 	f.Aliases[0].Entries = []ncf.Entry{{CIDR: "198.51.100.7/32", Ticket: "SEC-1", Expires: "2026-10-01"}}
-	p, err := checker().RemoveExpired(f, canonical(t, f), ncf.PruneRequest{Ticket: "SEC-9"})
+	p, err := checker().RemoveExpired(f, canonical(t, f), ncf.PruneRequest{All: true, Ticket: "SEC-9"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestRemoveExpiredBlocked(t *testing.T) {
 	}
 
 	f = pruneFile()
-	p, err = checker().RemoveExpired(f, append(canonical(t, f), '\n'), ncf.PruneRequest{Ticket: "SEC-9"})
+	p, err = checker().RemoveExpired(f, append(canonical(t, f), '\n'), ncf.PruneRequest{All: true, Ticket: "SEC-9"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestRemoveExpiredBlocked(t *testing.T) {
 func TestRemoveExpiredNeedsAOneLineTicket(t *testing.T) {
 	f := pruneFile()
 	for _, ticket := range []string{"", " ", "SEC-1\nok"} {
-		if _, err := checker().RemoveExpired(f, canonical(t, f), ncf.PruneRequest{Ticket: ticket}); apperr.KindOf(err) != apperr.Usage {
+		if _, err := checker().RemoveExpired(f, canonical(t, f), ncf.PruneRequest{All: true, Ticket: ticket}); apperr.KindOf(err) != apperr.Usage {
 			t.Errorf("ticket %q: err = %v", ticket, err)
 		}
 	}
@@ -124,6 +124,43 @@ func TestExpired(t *testing.T) {
 	for expires, want := range map[string]bool{"": false, "2026-10-13": true, "2026-10-14": false, "2026-10-15": false, "2026-13-01": false} {
 		if got := (ncf.Entry{CIDR: "198.51.100.7/32", Expires: expires}).Expired(today); got != want {
 			t.Errorf("expires %q: expired = %v", expires, got)
+		}
+	}
+}
+
+// An expired entry that doesn't validate blocks the prune rather than
+// leaving silently: its fields would go into the result unchecked. Nothing
+// is pruned from a file with errors.
+func TestRemoveExpiredRefusesAnInvalidFile(t *testing.T) {
+	for name, bad := range map[string]ncf.Entry{
+		"line break in cidr":   {CIDR: "198.51.100.9/32\nok", Expires: "2026-10-01"},
+		"line break in ticket": {CIDR: "198.51.100.9/32", Ticket: "SEC-1\nok", Expires: "2026-10-01"},
+		"bad added date":       {CIDR: "198.51.100.9/32", Added: "yesterday", Expires: "2026-10-01"},
+	} {
+		f := pruneFile()
+		f.Aliases[0].Entries = append(f.Aliases[0].Entries, bad)
+		p, err := checker().RemoveExpired(f, nil, ncf.PruneRequest{All: true, Ticket: "SEC-9"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !p.Blocked() || len(p.Pruned) != 0 {
+			t.Errorf("%s: blocked = %v, pruned = %+v, findings = %v", name, p.Blocked(), p.Pruned, changeCodes(p.Findings))
+		}
+	}
+}
+
+// Every alias is pruned only when asked for: an empty list of names is an
+// error, never every alias, and so are a blank name and both at once.
+func TestRemoveExpiredNeedsItsAliasesNamed(t *testing.T) {
+	f := pruneFile()
+	for name, req := range map[string]ncf.PruneRequest{
+		"none":  {Ticket: "SEC-9"},
+		"empty": {Aliases: []string{}, Ticket: "SEC-9"},
+		"blank": {Aliases: []string{" "}, Ticket: "SEC-9"},
+		"both":  {Aliases: []string{"block-v4"}, All: true, Ticket: "SEC-9"},
+	} {
+		if _, err := checker().RemoveExpired(f, canonical(t, f), req); apperr.KindOf(err) != apperr.Usage {
+			t.Errorf("%s: err = %v", name, err)
 		}
 	}
 }

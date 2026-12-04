@@ -581,3 +581,19 @@ func TestWaitingChecksAreCapped(t *testing.T) {
 		t.Errorf("a check without a wait: %v (want it to reach the API)", err)
 	}
 }
+
+// prune with no aliases prunes every alias; an explicit empty list is an
+// error, never every alias.
+func TestPruneTool(t *testing.T) {
+	dir := t.TempDir()
+	writeDesired(t, dir, desired(ncf.Entry{CIDR: "192.0.2.0/25"}, ncf.Entry{CIDR: "198.51.100.7/32", Ticket: "SEC-1", Expires: "2026-10-01"}))
+	cs := connect(t, Options{Runtime: offline(), Root: dir})
+	texts, isErr := call(t, cs, "prune", map[string]any{"file": "desired.json", "aliases": []string{}, "ticket": "SEC-2"})
+	if !isErr {
+		t.Errorf("an empty list: %q", texts)
+	}
+	texts, isErr = call(t, cs, "prune", map[string]any{"file": "desired.json", "ticket": "SEC-2"})
+	if isErr || len(texts) == 0 || !strings.Contains(texts[0], `"written": true`) || !strings.Contains(texts[0], "198.51.100.7/32") {
+		t.Errorf("every alias: %v %q", isErr, texts)
+	}
+}

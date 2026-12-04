@@ -2,13 +2,18 @@ package ncf
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/dvmrry/akamai-prolexic/internal/apperr"
 )
 
 // PruneRequest removes the expired entries from the desired file.
+// Exactly one of Aliases and All says which aliases: no list of names
+// stands for every alias, since a front that dropped its names by accident
+// would prune them all.
 type PruneRequest struct {
-	Aliases []string // the aliases to prune, by name; none means every alias
+	Aliases []string // the aliases to prune, by name
+	All     bool     // prune every alias
 	Ticket  string   // the ticket authorising the change; required
 }
 
@@ -37,25 +42,43 @@ func (p *Prune) Blocked() bool {
 }
 
 // RemoveExpired proposes removing every entry whose expiry has passed
-// (Entry.Expired on c.Today) from req's aliases, or from every alias. It is
-// how an expiry takes effect: plan only warns about one, because a plan
-// that dropped it would leave live and the reviewed file apart. raw is the
-// file as read: a hand-edited file blocks the prune.
+// (Entry.Expired on c.Today) from req's aliases. It is how an expiry takes
+// effect: plan only warns about one, because a plan that dropped it would
+// leave live and the reviewed file apart. raw is the file as read: a
+// hand-edited file blocks the prune.
+//
+// A file with errors is never pruned: the prune is blocked with its
+// findings and prunes nothing. Otherwise an expired entry that doesn't
+// validate would leave unreported, and carry its unchecked fields into the
+// result.
 func (c *Checker) RemoveExpired(f *File, raw []byte, req PruneRequest) (*Prune, error) {
 	if err := oneLine(field{"ticket", req.Ticket}); err != nil {
 		return nil, err
 	}
+	switch {
+	case req.All && len(req.Aliases) > 0:
+		return nil, apperr.New(apperr.Usage, "name aliases to prune or prune them all, not both")
+	case !req.All && len(req.Aliases) == 0:
+		return nil, apperr.New(apperr.Usage, "no aliases to prune: name them, or prune them all")
+	}
 	for _, name := range req.Aliases {
+		if strings.TrimSpace(name) == "" {
+			return nil, apperr.New(apperr.Usage, "an alias name is blank")
+		}
 		if !slices.ContainsFunc(f.Aliases, func(a Alias) bool { return a.Name == name }) {
 			return nil, apperr.New(apperr.Validation, "no alias %q in the desired file", name)
 		}
 	}
 	g := *f
 	g.Aliases = slices.Clone(f.Aliases)
-	p := &Prune{File: &g, Pruned: []Pruned{}, Findings: handEdited(raw)}
+	p := &Prune{File: &g, Pruned: []Pruned{}, Findings: append(handEdited(raw), c.Validate(f, nil)...)}
+	if p.Blocked() {
+		return p, nil
+	}
+	p.Findings = handEdited(raw)
 	for i := range g.Aliases {
 		a := &g.Aliases[i]
-		if len(req.Aliases) > 0 && !slices.Contains(req.Aliases, a.Name) {
+		if !req.All && !slices.Contains(req.Aliases, a.Name) {
 			continue
 		}
 		keep, gone := []Entry{}, []Entry{}

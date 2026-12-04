@@ -6,7 +6,7 @@ A CLI for Akamai Prolexic
 
 A CLI for Akamai Prolexic: Network Cloud Firewall aliases as a reviewed desired file, and read-only views across the Prolexic APIs.
 
-A change: edit the desired file (add, remove), then
+A change: edit the desired file (add, remove, prune), then
   prolexic plan --file desired.json --out plan.json     (review the plan)
   prolexic apply --file desired.json --plan plan.json   (writes; waits for production)
   prolexic verify --plan plan.json                      (reads it back)

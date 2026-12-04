@@ -99,7 +99,7 @@ func newPruneCmd(a *app) *cobra.Command {
 		Example: "  prolexic prune --file desired.json --ticket SEC-124\n  prolexic prune --file desired.json block-v4 --ticket SEC-124",
 		Args:    cobra.ArbitraryArgs,
 		RunE: a.run(func(_ context.Context, args []string) (output.Document, error) {
-			in.Aliases = args
+			in.Aliases, in.All = args, len(args) == 0
 			return output.Doc(a.ops().Prune(in))
 		}),
 	}
