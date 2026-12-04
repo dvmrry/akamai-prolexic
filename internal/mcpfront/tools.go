@@ -254,14 +254,15 @@ var aclDeploymentTool = tool[struct{}]{
 
 type aclTestArgs struct {
 	aclVersionArg
+	Rules   []string            `json:"rules,omitempty" doc:"Rules to test instead of an ACL version's, one ACL rule per item in evaluation order. Leave out version when giving them."`
 	Packets []ncfapi.PacketTest `json:"packets" doc:"1 to 5 simulated packets, all of one IP family."`
 }
 
 var aclTestTool = tool[aclTestArgs]{
 	name: "acl_test", title: "Test packets against the ACL",
-	description: "Tests simulated packets against an ACL version (default the one in production) and returns, per packet, the decision and the first rule that matched. Nothing is changed.",
+	description: "Tests simulated packets against an ACL version (default the one in production), or against rules given in full that need not exist yet, and returns, per packet, the decision and the first rule that matched. Nothing is changed.",
 	run: func(ctx context.Context, f *front, a aclTestArgs) (output.Document, error) {
-		return output.Doc(f.rt.ACLTest(ctx, ops.ACLTestInput{Version: a.Version, Packets: a.Packets}))
+		return output.Doc(f.rt.ACLTest(ctx, ops.ACLTestInput{Version: a.Version, Rules: a.Rules, Packets: a.Packets}))
 	},
 }
 

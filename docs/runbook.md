@@ -122,6 +122,21 @@ The plan shows `+ block-scanners (new)`. `apply` creates it once every other ali
 
 If the apply fails after creating it, the alias stays (its only undo would be deleting it) and the error says so. Re-run `plan`: it adopts the alias. `prolexic` never deletes an alias.
 
+## Testing a rule before it exists
+
+`acl test` normally evaluates an ACL version's rules. With `--rules FILE` it evaluates the rules in that file instead, one per line in evaluation order. Nothing is created or changed, so a rule can be tried before it exists in any version. To see a new rule ahead of production's rules, put it first and append production's rules of the same family:
+
+```
+{ echo 'deny ip object-group test-source host 198.51.100.240'
+  prolexic acl show | jq -r '.rules[] | select(.ipVersion != "V6") | .aclText'
+} > proposed.acl
+prolexic acl test --rules proposed.acl --src 192.0.2.9 --dst 198.51.100.240 --format text
+```
+
+The result names the deciding rule by its line among the rules (blank lines and `#` comments don't count). All rules are sent as the packets' IP family. The analyzer evaluates the text it is sent. Before you rely on an alias named in a test rule, confirm with a packet whose verdict you already know that the analyzer resolves the alias against the live aliases.
+
+If `acl test` exits 4 with `answered 404 at its documented path`, the request reached the analyzer's documented endpoint and Akamai answered Not Found. A 403 means the credentials lack the grant. A 404 means the analyzer isn't available to the account, whichever rules are sent: ask Akamai to enable it.
+
 ## Routed cutover
 
 When prefixes move to being advertised through Akamai rather than announced by us:

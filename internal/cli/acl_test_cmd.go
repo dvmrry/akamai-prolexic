@@ -18,7 +18,7 @@ import (
 
 type aclTestFlags struct {
 	version                   int
-	file                      string
+	file, rules               string
 	src, dst, proto           string
 	sport, dport, ttl, length int
 	flags                     []string
@@ -31,22 +31,33 @@ func newACLTestCmd(a *app) *cobra.Command {
 	var cmd *cobra.Command
 	cmd = &cobra.Command{
 		Use:   "test",
-		Short: "test packets against an ACL version's rules (nothing is changed)",
+		Short: "test packets against an ACL version's rules, or rules of your own (nothing is changed)",
 		Long: "Evaluates an ACL version's rules (default: production) against simulated packets with the ACL analyzer and reports each packet's verdict and the rule that decided it. " +
 			"The rules tested are those of the packets' IP family, renumbered from 1 for the analyzer and mapped back to their real indexes in the output. " +
+			"With --rules FILE it tests the rules in that file instead, one per line in evaluation order (blank lines and lines starting with # are skipped), so a rule can be tried before it exists in any version. " +
 			"Give one packet with --src and --dst, or up to 5 with --packets FILE (a JSON array of packets in the analyzer's shape).",
-		Example: "  prolexic acl test --src 192.0.2.10 --dst 198.51.100.5 --proto tcp --dport 443\n  prolexic acl test --version 8 --packets packets.json",
+		Example: "  prolexic acl test --src 192.0.2.10 --dst 198.51.100.5 --proto tcp --dport 443\n  prolexic acl test --version 8 --packets packets.json\n  prolexic acl test --rules proposed.acl --src 192.0.2.10 --dst 198.51.100.5",
 		Args:    cobra.NoArgs,
 		RunE: a.run(func(ctx context.Context, _ []string) (output.Document, error) {
 			packets, err := o.packets(cmd)
 			if err != nil {
 				return nil, err
 			}
-			return output.Doc(a.ops().ACLTest(ctx, ops.ACLTestInput{Version: o.version, Packets: packets}))
+			in := ops.ACLTestInput{Version: o.version, Packets: packets}
+			if cmd.Flags().Changed("rules") {
+				if cmd.Flags().Changed("version") {
+					return nil, apperr.New(apperr.Usage, "--rules and --version cannot be combined")
+				}
+				if in.Rules, err = rulesFromFile(o.rules); err != nil {
+					return nil, err
+				}
+			}
+			return output.Doc(a.ops().ACLTest(ctx, in))
 		}),
 	}
 	f := cmd.Flags()
 	f.IntVar(&o.version, "version", 0, "ACL version number (default: the version in production)")
+	f.StringVar(&o.rules, "rules", "", "file of rules to test instead of an ACL version's, one per line in evaluation order")
 	f.StringVar(&o.file, "packets", "", "JSON array of up to 5 packets in the analyzer's shape (instead of the packet flags)")
 	f.StringVar(&o.src, "src", "", "source IP address")
 	f.StringVar(&o.dst, "dst", "", "destination IP address")
@@ -117,4 +128,24 @@ func packetsFromFile(path string) ([]ncfapi.PacketTest, error) {
 		return nil, apperr.New(apperr.Usage, "%s: data after the packets array", path)
 	}
 	return ps, nil
+}
+
+// rulesFromFile is the rules in a rules file, one per line in evaluation
+// order, without blank lines and # comments. It is never nil, so a file with
+// no rules reaches the operation as no rules rather than as no file.
+func rulesFromFile(path string) ([]string, error) {
+	raw, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, apperr.New(apperr.NotFound, "no rules file %s", path)
+	}
+	if err != nil {
+		return nil, apperr.Wrap(apperr.Usage, err, "read %s", path)
+	}
+	rules := []string{}
+	for line := range strings.Lines(string(raw)) {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			rules = append(rules, line)
+		}
+	}
+	return rules, nil
 }
