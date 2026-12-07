@@ -106,7 +106,7 @@ A check lives at the lowest layer that has the information. Higher layers may re
 - `GEO::` and `ASN::` are accepted on `SOURCE` and `BIG` aliases (techdocs); `DIPA` holds destination IPs only (`entry_type`). The rule depends only on the type the file states, so it is an offline check, like the count limits: `validate`, `add` and `remove` catch it before any read, and `plan` reports it once, through validate.
 - The removal threshold is 10 entries per alias per apply. `--max-removals N` raises it and `-1` removes it.
 - The entry-count limits per type (SOURCE and DIPA 1 to 50, BIG 51 to 19,999; `count_limit`) depend only on the type the file states, so they are offline checks: `validate`, `add` and `remove` catch them before any read. The spec allows a version with no entries, but live NCF refuses one (400 `FIELD_REQUIRED`), so an alias can't be emptied. `FIELD_REQUIRED` isn't a refusal code: with the offline minimum, only a malformed request of ours could draw it, and that is a bug, not the file's fault.
-- There is no per-alias version limit: live NCF v2 states none, and the 10 in the alias list is only the length of its `versions` summary. So there are no version-count warnings; rotation stays an explicit, separate command if it's ever needed.
+- Live NCF v2 states no per-alias version limit, and the 10 in the alias list is only the length of its `versions` summary. So there are no version-count warnings; rotation stays an explicit, separate command if it's ever needed.[^version-cap]
 - **Own space from Analytics** is the union of `metric-types` FBM `subnets` across all customer names, in use or not. The spec has no field called "protected prefixes", so **verify** that these are the right prefixes. IPv4-mapped prefixes are unmapped, like entries, so they compare with IPv4 entries. A subnet that isn't a prefix is an error (`own_space_unreadable`): it is own space nothing could check against.
   - A customer name with none produces a warning: an empty list means unknown, not "nothing protected".
   - If the lookup fails, the plan fails.
@@ -188,3 +188,5 @@ A check lives at the lowest layer that has the information. Higher layers may re
 - Alias rotation as an explicit command.
 - Network Health targets: create, update and delete (read-only `targets list` and `targets show` exist; targets are per account, and the spec has no paging).
 - Nothing from the Analytics spec is left unread: `metrics`, `time-series`, `scrub-centers` and `protected` exist (`protected` shows plan's own space: FBM subnets and BGP-session ASNs per customer name; **verify** the metrics point shapes and the `/time-series-data` facet keys against a live account).
+
+[^version-cap]: Akamai's techdocs (login-only) give a cap of 1,000 versions per SOURCE or DIPA alias and 100 per BIG alias, past which Akamai deletes the oldest inactive version. Untested: no account here is anywhere near either number, so prolexic neither checks nor warns.

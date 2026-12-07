@@ -19,7 +19,8 @@ type LiveAlias struct {
 	// ActiveVersion is the plan-time conflict token. ProdVersion is the
 	// version production carries. Version ids are opaque strings (live
 	// NCF v2 uses ids like "V1"); both are empty when the API doesn't
-	// expose versions. There is no per-alias version limit.
+	// expose versions. The API states no per-alias version limit (but see
+	// the footnote in docs/design.md, Checks).
 	ActiveVersion string
 	ProdVersion   string
 	// ProdRules are the indexes of the deployed ACL rules that reference the
