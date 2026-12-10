@@ -10,8 +10,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncfapi"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/ncf/ncfapi"
+	"prolexic/internal/output"
 )
 
 // AliasVersionsDoc is one alias's full version history.

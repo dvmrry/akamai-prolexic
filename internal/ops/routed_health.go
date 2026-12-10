@@ -8,8 +8,8 @@ import (
 	"slices"
 	"text/tabwriter"
 
-	"github.com/dvmrry/akamai-prolexic/internal/analytics"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/analytics"
+	"prolexic/internal/output"
 )
 
 // RoutedHealthDoc lists healthy and total tunnels per Akamai location and

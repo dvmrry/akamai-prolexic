@@ -5,9 +5,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/dvmrry/akamai-prolexic/internal/analytics"
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/analytics"
+	"prolexic/internal/ops"
+	"prolexic/internal/output"
 )
 
 func newRoutedSessionsCmd(a *app) *cobra.Command {

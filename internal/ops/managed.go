@@ -10,9 +10,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncfapi"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf/ncfapi"
+	"prolexic/internal/output"
 )
 
 // ManagedACLDoc is a policy domain's latest managed-services ACL version.

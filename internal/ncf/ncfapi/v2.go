@@ -12,9 +12,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
 )
 
 const v2Path = "/network-cloud-firewall/v2"

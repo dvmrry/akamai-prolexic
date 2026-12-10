@@ -7,9 +7,9 @@ import (
 	"io"
 	"os"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
+	"prolexic/internal/output"
 )
 
 // ExportDoc is the result of export.

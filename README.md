@@ -26,7 +26,7 @@ cosign verify-blob --bundle SHA256SUMS.sigstore.json \
 gh attestation verify prolexic_0.1.0_linux_amd64.tar.gz --repo dvmrry/akamai-prolexic
 ```
 
-Or with Go: `go install github.com/dvmrry/akamai-prolexic/cmd/prolexic@v0.1.0`.
+Or build it from a checkout of the release tag with Go 1.26: `make install` puts `prolexic` in `$(go env GOPATH)/bin` with its version stamped in.
 
 ## First run
 

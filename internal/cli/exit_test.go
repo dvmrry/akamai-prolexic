@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // The exit codes are a public contract: this pins every one.

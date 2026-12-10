@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // Failure is a customer name whose query failed. Commands report failures in

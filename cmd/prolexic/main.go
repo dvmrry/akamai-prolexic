@@ -7,7 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/dvmrry/akamai-prolexic/internal/cli"
+	"prolexic/internal/cli"
 )
 
 func main() {

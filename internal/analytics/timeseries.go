@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
 )
 
 // TimeSeriesPoint is one value of a destination's facet. Key is the map key

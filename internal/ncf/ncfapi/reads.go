@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
 )
 
 // Read-only calls beyond ncf.Store. The exported types carry JSON tags and

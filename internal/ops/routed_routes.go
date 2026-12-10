@@ -9,8 +9,8 @@ import (
 	"slices"
 	"text/tabwriter"
 
-	"github.com/dvmrry/akamai-prolexic/internal/analytics"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/analytics"
+	"prolexic/internal/output"
 )
 
 // RoutedRoutesDoc lists the routes customer routers announce to Akamai.

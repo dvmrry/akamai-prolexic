@@ -7,7 +7,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/dvmrry/akamai-prolexic/internal/textsafe"
+	"prolexic/internal/textsafe"
 )
 
 // safeWriter makes control characters visible and harmless: text output

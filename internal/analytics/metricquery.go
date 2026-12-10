@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // MetricsMaxSpan is the longest window POST /metrics accepts.

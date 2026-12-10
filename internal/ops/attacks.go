@@ -10,9 +10,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/analytics"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/analytics"
+	"prolexic/internal/apperr"
+	"prolexic/internal/output"
 )
 
 // AttacksDefaultSince is the window Attacks reads when none is given.

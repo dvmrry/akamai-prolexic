@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/dvmrry/akamai-prolexic/internal/textsafe"
+	"prolexic/internal/textsafe"
 )
 
 // TestTrackedFilesHaveNoInvisibleCharacters keeps out what a copy-paste

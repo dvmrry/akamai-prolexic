@@ -3,7 +3,7 @@ package akamai
 import (
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 func TestPathSegment(t *testing.T) {

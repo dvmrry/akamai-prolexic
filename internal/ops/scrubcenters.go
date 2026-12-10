@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/output"
 )
 
 // ScrubCentersDoc lists the active scrub centers.

@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"text/tabwriter"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncfapi"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
+	"prolexic/internal/ncf/ncfapi"
+	"prolexic/internal/output"
 )
 
 // AliasesDoc lists the account's aliases, without entries.

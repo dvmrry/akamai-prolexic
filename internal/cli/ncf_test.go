@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
+	"prolexic/internal/ops"
 )
 
 // ncfEnv is env with a fixed date and the documentation ranges and AS

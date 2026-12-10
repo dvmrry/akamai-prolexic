@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/output"
 )
 
 func newCustomersCmd(a *app) *cobra.Command {

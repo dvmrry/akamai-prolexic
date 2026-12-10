@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ops"
 )
 
 const managedBase = "/network-cloud-firewall/v2/policy-domains/example-domain/managed-services-acls"

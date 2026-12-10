@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // PruneRequest removes the expired entries from the desired file.

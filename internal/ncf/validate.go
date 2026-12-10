@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/textsafe"
+	"prolexic/internal/textsafe"
 )
 
 // Severity of a finding: errors block, warnings print.

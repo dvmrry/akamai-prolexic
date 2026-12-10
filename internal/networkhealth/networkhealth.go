@@ -10,7 +10,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
+	"prolexic/internal/akamai"
 )
 
 const basePath = "/prolexic-network-health/v1"

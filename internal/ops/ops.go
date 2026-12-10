@@ -14,12 +14,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/analytics"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncfanalytics"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncfapi"
-	"github.com/dvmrry/akamai-prolexic/internal/networkhealth"
+	"prolexic/internal/akamai"
+	"prolexic/internal/analytics"
+	"prolexic/internal/ncf"
+	"prolexic/internal/ncf/ncfanalytics"
+	"prolexic/internal/ncf/ncfapi"
+	"prolexic/internal/networkhealth"
 )
 
 // Runtime is what operations need from a front: API clients, a clock, and

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"text/tabwriter"
 
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/output"
 )
 
 // StatusDeployment is the account's ACL deployment state.

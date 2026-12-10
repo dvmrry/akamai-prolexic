@@ -3,8 +3,8 @@ package mcpfront
 import (
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ops"
 )
 
 // Argument types follow two rules:

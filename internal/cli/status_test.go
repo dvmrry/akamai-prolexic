@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
+	"prolexic/internal/ops"
 )
 
 // ncfStatusFixtures adds the deployment-status and /stats routes to a fake.

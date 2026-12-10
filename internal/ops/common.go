@@ -6,7 +6,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/analytics"
+	"prolexic/internal/analytics"
 )
 
 // failuresOutcome is the outcome of a document listing failed customer names.

@@ -7,9 +7,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncftest"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
+	"prolexic/internal/ncf/ncftest"
 )
 
 // roundTrip is the plan as a pipeline hands it on: a JSON artifact.

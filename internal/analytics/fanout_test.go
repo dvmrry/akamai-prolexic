@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 func fixedNames(names ...string) Resolver {

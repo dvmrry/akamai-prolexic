@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
 )
 
 // AnalyzerRule is one rule submitted to the ACL analyzer.

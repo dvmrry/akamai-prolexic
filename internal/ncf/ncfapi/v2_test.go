@@ -15,10 +15,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/edgegrid"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
+	"prolexic/internal/edgegrid"
+	"prolexic/internal/ncf"
 )
 
 // v2Server fakes the NCF v2 routes a test registers, recording requests.

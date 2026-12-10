@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
+	"prolexic/internal/ops"
 )
 
 func TestScrubCentersSortedAndLenient(t *testing.T) {

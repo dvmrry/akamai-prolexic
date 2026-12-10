@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 func TestWriteJSONStampsSchema(t *testing.T) {

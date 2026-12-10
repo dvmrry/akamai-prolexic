@@ -4,9 +4,9 @@ SHELL := bash
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
-LDFLAGS = -X github.com/dvmrry/akamai-prolexic/internal/version.version=$(VERSION) \
-	-X github.com/dvmrry/akamai-prolexic/internal/version.commit=$(COMMIT) \
-	-X github.com/dvmrry/akamai-prolexic/internal/version.date=$(DATE)
+LDFLAGS = -X prolexic/internal/version.version=$(VERSION) \
+	-X prolexic/internal/version.commit=$(COMMIT) \
+	-X prolexic/internal/version.date=$(DATE)
 
 .PHONY: build install fmt-check vet tidy-check test race cross dist release-version vuln actionlint lint deadcode licenses install-gitleaks fuzz schemas docs secret-scan secret-scan-commits check
 
@@ -111,7 +111,7 @@ deadcode:
 GO_LICENSES_VERSION := v2.0.1
 licenses:
 	go run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) check ./cmd/prolexic \
-		--ignore github.com/dvmrry/akamai-prolexic \
+		--ignore prolexic \
 		--allowed_licenses=Apache-2.0,BSD-2-Clause,BSD-3-Clause,MIT,ISC,MPL-2.0
 
 # CI installs gitleaks with this; locally the devShell provides it.

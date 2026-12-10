@@ -1,4 +1,4 @@
-module github.com/dvmrry/akamai-prolexic
+module prolexic
 
 go 1.26.11
 

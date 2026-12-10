@@ -26,11 +26,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/jsonschema"
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
-	"github.com/dvmrry/akamai-prolexic/internal/version"
+	"prolexic/internal/apperr"
+	"prolexic/internal/jsonschema"
+	"prolexic/internal/ops"
+	"prolexic/internal/output"
+	"prolexic/internal/version"
 )
 
 // Instructions is what the server tells the agent when it connects.

@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/textsafe"
+	"prolexic/internal/apperr"
+	"prolexic/internal/textsafe"
 )
 
 // Document is a command's result.

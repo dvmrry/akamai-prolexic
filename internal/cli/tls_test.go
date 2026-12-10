@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // tlsAPI is an API behind TLS signed by a CA no system trusts (as a

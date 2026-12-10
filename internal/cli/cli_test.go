@@ -15,10 +15,10 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ops"
+	"prolexic/internal/output"
 )
 
 // fakeAPI is an Akamai API stand-in: routes map "METHOD /path" to a handler.

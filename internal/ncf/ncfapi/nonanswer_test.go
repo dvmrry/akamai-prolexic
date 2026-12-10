@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/edgegrid"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
+	"prolexic/internal/edgegrid"
 )
 
 func serving(t *testing.T, body string) *V2 {

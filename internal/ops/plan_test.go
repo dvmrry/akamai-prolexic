@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
+	"prolexic/internal/ncf"
 )
 
 // "0 deployed ACL rules" read as an empty ACL when the rules were never
