@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
 )
 
 // envelope is the status wrapper of the report-style endpoints (attacks,

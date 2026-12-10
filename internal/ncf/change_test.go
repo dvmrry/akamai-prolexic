@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
 )
 
 // canonical is f's canonical bytes: a file as add and remove last wrote it.

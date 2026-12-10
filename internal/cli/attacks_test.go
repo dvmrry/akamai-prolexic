@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ops"
 )
 
 var fixedNow = time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)

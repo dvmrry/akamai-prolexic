@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // Plan is the diff of a desired file against live, with every finding.

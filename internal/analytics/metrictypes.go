@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"slices"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
+	"prolexic/internal/akamai"
 )
 
 // MetricTypes is what GET /metric-types/{contract} says about one customer

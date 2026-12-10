@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/ops"
+	"prolexic/internal/output"
 )
 
 func newACLVersionsCmd(a *app) *cobra.Command {

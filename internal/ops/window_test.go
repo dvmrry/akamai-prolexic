@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 func TestWindowResolve(t *testing.T) {

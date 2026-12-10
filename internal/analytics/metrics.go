@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
 )
 
 // Number is a JSON number that also reads a numeric string. Anything else

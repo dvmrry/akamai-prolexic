@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // The analyzer's limits.

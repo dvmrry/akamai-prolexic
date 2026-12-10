@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // ApplyOptions tune apply.

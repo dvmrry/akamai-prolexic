@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 var (

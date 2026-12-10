@@ -8,8 +8,8 @@ import (
 	"slices"
 	"text/tabwriter"
 
-	"github.com/dvmrry/akamai-prolexic/internal/analytics"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/analytics"
+	"prolexic/internal/output"
 )
 
 // RoutedSessionsDoc lists BGP sessions across customer names.

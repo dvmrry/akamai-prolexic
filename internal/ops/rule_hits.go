@@ -8,9 +8,9 @@ import (
 	"slices"
 	"text/tabwriter"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncfapi"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf/ncfapi"
+	"prolexic/internal/output"
 )
 
 func writeHitRows(w io.Writer, rows []ncfapi.RuleHit) error {

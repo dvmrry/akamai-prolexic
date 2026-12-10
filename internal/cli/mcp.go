@@ -3,7 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/dvmrry/akamai-prolexic/internal/mcpfront"
+	"prolexic/internal/mcpfront"
 )
 
 func newMCPCmd(a *app) *cobra.Command {

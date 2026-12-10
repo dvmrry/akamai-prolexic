@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
+	"prolexic/internal/ncf"
 )
 
 // fakeNCF is a stateful NCF v2 account. Registered on a fakeAPI it serves

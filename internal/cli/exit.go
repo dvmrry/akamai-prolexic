@@ -3,8 +3,8 @@ package cli
 import (
 	"fmt"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/apperr"
+	"prolexic/internal/output"
 )
 
 // exitCodes maps each error kind to the process exit code. The numbers are a

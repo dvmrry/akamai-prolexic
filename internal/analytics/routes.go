@@ -6,8 +6,8 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
 )
 
 // Route is one BGP route a customer router announces to Akamai.

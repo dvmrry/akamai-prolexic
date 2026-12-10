@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncftest"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
+	"prolexic/internal/ncf/ncftest"
 )
 
 // Live NCF refuses a version whose entries match an existing version's

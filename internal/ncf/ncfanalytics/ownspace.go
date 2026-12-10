@@ -7,8 +7,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/dvmrry/akamai-prolexic/internal/analytics"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
+	"prolexic/internal/analytics"
+	"prolexic/internal/ncf"
 )
 
 // Client returns the Analytics client when the plan first needs it, so a plan

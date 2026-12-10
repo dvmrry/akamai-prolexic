@@ -8,7 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/dvmrry/akamai-prolexic/internal/mcpfront"
+	"prolexic/internal/mcpfront"
 )
 
 // The MCP front returns exactly the document the CLI prints as JSON: one

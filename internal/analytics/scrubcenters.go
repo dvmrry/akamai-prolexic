@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
 )
 
 // ScrubCenters lists the active scrub centers (GET /scrub-centers), sorted and

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/edgegrid"
+	"prolexic/internal/apperr"
+	"prolexic/internal/edgegrid"
 )
 
 func testClient(t *testing.T, h http.HandlerFunc) (*Client, *[]time.Duration) {

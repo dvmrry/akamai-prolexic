@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/analytics"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
+	"prolexic/internal/analytics"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ops"
 )
 
 const criticalFixture = `{"currentContract":"example-a","status":true,"statusMsg":"ok","data":[

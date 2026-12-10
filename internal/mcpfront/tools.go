@@ -4,12 +4,12 @@ import (
 	"context"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/analytics"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncfapi"
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/analytics"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
+	"prolexic/internal/ncf/ncfapi"
+	"prolexic/internal/ops"
+	"prolexic/internal/output"
 )
 
 // tools are every tool the front offers. There is deliberately no apply:

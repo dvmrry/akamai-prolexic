@@ -5,7 +5,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // ExportOptions control Export.

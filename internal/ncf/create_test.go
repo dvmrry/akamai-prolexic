@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncftest"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
+	"prolexic/internal/ncf/ncftest"
 )
 
 // An alias the file gives no id is one to create. The create activates on

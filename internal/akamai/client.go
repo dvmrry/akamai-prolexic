@@ -27,9 +27,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/edgegrid"
-	"github.com/dvmrry/akamai-prolexic/internal/version"
+	"prolexic/internal/apperr"
+	"prolexic/internal/edgegrid"
+	"prolexic/internal/version"
 )
 
 // MaxResponseSize bounds a response body. The largest expected one is an

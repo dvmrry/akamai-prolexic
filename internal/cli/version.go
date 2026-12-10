@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/dvmrry/akamai-prolexic/internal/output"
-	"github.com/dvmrry/akamai-prolexic/internal/version"
+	"prolexic/internal/output"
+	"prolexic/internal/version"
 )
 
 // VersionDoc is the build's version.

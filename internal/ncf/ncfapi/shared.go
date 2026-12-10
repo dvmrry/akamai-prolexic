@@ -9,8 +9,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
+	"prolexic/internal/akamai"
+	"prolexic/internal/ncf"
 )
 
 // deploymentStatus is acl-deployment-status.

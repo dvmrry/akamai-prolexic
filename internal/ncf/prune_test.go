@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
 )
 
 // pruneFile has two aliases with expired entries. The checker's today is

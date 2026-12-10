@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncftest"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
+	"prolexic/internal/ncf/ncftest"
 )
 
 // exportWorld is world() with its deployed rule: block-v4 is denied towards

@@ -1,10 +1,10 @@
 package cli
 
 import (
-	"github.com/dvmrry/akamai-prolexic/internal/jsonschema"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
+	"prolexic/internal/jsonschema"
+	"prolexic/internal/ncf"
+	"prolexic/internal/ops"
+	"prolexic/internal/output"
 )
 
 // documents lists every Document the CLI can emit. Each has a committed

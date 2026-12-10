@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // locationRE is the API's own pattern for one location.

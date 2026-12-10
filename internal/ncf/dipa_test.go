@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
+	"prolexic/internal/ncf"
 )
 
 // Live NCF refuses a DIPA entry outside the account (404 PREFIX_NOT_FOUND).

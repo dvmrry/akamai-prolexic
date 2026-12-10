@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/edgegrid"
+	"prolexic/internal/akamai"
+	"prolexic/internal/edgegrid"
 )
 
 func TestDeploymentReportsTheNewestFailedRuleset(t *testing.T) {

@@ -23,12 +23,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/edgegrid"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
-	"github.com/dvmrry/akamai-prolexic/internal/version"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
+	"prolexic/internal/edgegrid"
+	"prolexic/internal/ncf"
+	"prolexic/internal/output"
+	"prolexic/internal/version"
 )
 
 // Env is the process environment, injectable for tests.

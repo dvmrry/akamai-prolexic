@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // Window is a time window: Since back from now, or Start and End in RFC 3339

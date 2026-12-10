@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
+	"prolexic/internal/ncf"
 )
 
 // A removed entry's fields can't break the text out of its line: a CI log

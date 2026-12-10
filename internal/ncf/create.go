@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // An alias the desired file gives no id is one to create. Names are unique

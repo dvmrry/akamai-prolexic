@@ -3,7 +3,7 @@ package akamai
 import (
 	"strings"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/apperr"
 )
 
 // PathSegment returns v if it can be one segment of a request path, and a

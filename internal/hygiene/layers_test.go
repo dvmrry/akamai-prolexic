@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-const module = "github.com/dvmrry/akamai-prolexic/"
+const module = "prolexic/"
 
 // sdk are the packages other fronts may build on (docs/design.md, Layers).
 var sdk = []string{

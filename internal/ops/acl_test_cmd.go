@@ -10,10 +10,10 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncfapi"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
-	"github.com/dvmrry/akamai-prolexic/internal/textsafe"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf/ncfapi"
+	"prolexic/internal/output"
+	"prolexic/internal/textsafe"
 )
 
 // ACLTestRule is the rule that decided a packet, by its index in the tested

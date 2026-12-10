@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ops"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ops"
 )
 
 // savePlan runs plan and saves its JSON, as a pipeline does.

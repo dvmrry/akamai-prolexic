@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
+	"prolexic/internal/akamai"
+	"prolexic/internal/apperr"
 )
 
 // RuleHit is one rule's match statistics. Timestamps are as the API sends

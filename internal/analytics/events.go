@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/akamai"
+	"prolexic/internal/akamai"
 )
 
 // Event kinds of an EventRow.

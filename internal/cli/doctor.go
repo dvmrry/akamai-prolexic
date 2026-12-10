@@ -8,12 +8,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/edgegrid"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf/ncfapi"
-	"github.com/dvmrry/akamai-prolexic/internal/networkhealth"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
-	"github.com/dvmrry/akamai-prolexic/internal/version"
+	"prolexic/internal/apperr"
+	"prolexic/internal/edgegrid"
+	"prolexic/internal/ncf/ncfapi"
+	"prolexic/internal/networkhealth"
+	"prolexic/internal/output"
+	"prolexic/internal/version"
 )
 
 // DoctorDoc says which credentials resolved. Without --live it never contacts

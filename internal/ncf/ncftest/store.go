@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
 )
 
 // Store models the NCF v2 behaviour the brief describes: every write is a

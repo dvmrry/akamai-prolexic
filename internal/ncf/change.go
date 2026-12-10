@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/textsafe"
+	"prolexic/internal/apperr"
+	"prolexic/internal/textsafe"
 )
 
 // AddRequest adds entries, with their metadata, to one alias.

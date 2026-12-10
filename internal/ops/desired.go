@@ -14,10 +14,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/dvmrry/akamai-prolexic/internal/apperr"
-	"github.com/dvmrry/akamai-prolexic/internal/ncf"
-	"github.com/dvmrry/akamai-prolexic/internal/output"
-	"github.com/dvmrry/akamai-prolexic/internal/version"
+	"prolexic/internal/apperr"
+	"prolexic/internal/ncf"
+	"prolexic/internal/output"
+	"prolexic/internal/version"
 )
 
 // file is a path as an operation opens it and as its messages show it: the
