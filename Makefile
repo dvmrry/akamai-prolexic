@@ -82,7 +82,7 @@ release-version:
 # needs the network and its answer changes over time, so check leaves it out;
 # CI runs it on every pull request and weekly.
 # renovate: datasource=go depName=golang.org/x/vuln
-GOVULNCHECK_VERSION := v1.9.0
+GOVULNCHECK_VERSION := v1.11.0
 vuln:
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
@@ -93,14 +93,14 @@ actionlint:
 
 # .golangci.yml holds the settings.
 # renovate: datasource=go depName=github.com/golangci/golangci-lint/v2
-GOLANGCI_LINT_VERSION := v2.15.0
+GOLANGCI_LINT_VERSION := v2.16.0
 lint:
 	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...
 
 # Fails on a function nothing reaches, tests included. There are no build-tagged
 # files, so one platform's answer covers them all.
 # renovate: datasource=go depName=golang.org/x/tools
-DEADCODE_VERSION := v0.52.0
+DEADCODE_VERSION := v0.54.0
 deadcode:
 	@out="$$(go run golang.org/x/tools/cmd/deadcode@$(DEADCODE_VERSION) -test ./...)"; \
 	if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
